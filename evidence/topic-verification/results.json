@@ -1,0 +1,1506 @@
+{
+  "test_command": "python -m unittest discover -s tests -v",
+  "python": "3.14.2",
+  "sqlite": "3.53.0",
+  "application_sha256": "59db003dc538849d2e59b6f2f3cb8f6504e170c1d879745b6604fa2801263666",
+  "scope": "Disposable SQLite, protected application on loopback, offline signed IdP fixtures.",
+  "test_process_exit": 0,
+  "suite": {
+    "reported_total": 89,
+    "elapsed_seconds": 13.446,
+    "passed": 89,
+    "failed": 0,
+    "skipped": 0
+  },
+  "topics": [
+    {
+      "id": 1,
+      "topic": "SQL injection",
+      "endpoint": "GET / (catalogue search)",
+      "root_cause": "Input treated as SQL syntax",
+      "defense": "Bound query parameters and literal search matching",
+      "implementation": "app.py::route_get",
+      "asserted_result": "Search input remains literal and does not broaden results.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_sql_query_input_does_not_expand_search"
+        }
+      ],
+      "historical_cases": [
+        "sqli-search"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_sql_query_input_does_not_expand_search",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 2,
+      "topic": "Cross-site scripting",
+      "endpoint": "POST /account; GET / (catalogue)",
+      "root_cause": "Profile or search data allowed to form executable HTML or uncontrolled attributes",
+      "defense": "HTML encoding, fixed catalogue categories and a restrictive CSP",
+      "implementation": "app.py::escape, App.route_get, App.end_headers",
+      "asserted_result": "Markup-like profile text is encoded. The selected catalogue category stays within the allowlist.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_xss_escaped_and_no_html_injection"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_catalogue_category_and_search_render_as_data"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_xss_escaped_and_no_html_injection",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_catalogue_category_and_search_render_as_data",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 3,
+      "topic": "Cross-site request forgery",
+      "endpoint": "POST /account",
+      "root_cause": "Cookie presence alone accepted as write intent",
+      "defense": "Per-session token compared before protected writes",
+      "implementation": "app.py::App.parse_post",
+      "asserted_result": "Removing the form token produces 403 and leaves the stored profile unchanged.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_profile_write_without_csrf_leaves_profile_unchanged"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_csrf_missing_blocks_writes"
+        }
+      ],
+      "historical_cases": [
+        "csrf-profile"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_profile_write_without_csrf_leaves_profile_unchanged",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_csrf_missing_blocks_writes",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 4,
+      "topic": "Insecure direct object reference",
+      "endpoint": "GET /order/{id}",
+      "root_cause": "Order ID looked up outside its customer scope",
+      "defense": "Owner-filtered SQL and a separate ownership policy",
+      "implementation": "app.py::App.route_get; authorization.py::dac",
+      "asserted_result": "Other-customer receipt returns 404. Unrelated order IDs stay out of active history.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_idor_and_admin_denied"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner"
+        }
+      ],
+      "historical_cases": [
+        "idor-order"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_idor_and_admin_denied",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 5,
+      "topic": "Broken access control",
+      "endpoint": "GET /admin; POST /admin/authorization",
+      "root_cause": "Staff access decided only by navigation or an unverified role",
+      "defense": "Backend Admin and policy guards",
+      "implementation": "app.py::App.must_admin; authorization.py::policy_decision_point",
+      "asserted_result": "The customer receives 403 at staff routes. Allowed staff actions are audited.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants"
+        }
+      ],
+      "historical_cases": [
+        "admin-no-role"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 6,
+      "topic": "Privilege escalation",
+      "endpoint": "POST /account; GET /admin",
+      "root_cause": "Customer profile parameters allowed to mutate roles and balances",
+      "defense": "Account update writes the display name only. Admin endpoints check the local role.",
+      "implementation": "app.py::App.route_post, App.must_admin",
+      "asserted_result": "Display name updates. Customer role and existing balance persist. Admin remains 403.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 7,
+      "topic": "Security misconfiguration",
+      "endpoint": "GET /login; static resources and errors",
+      "root_cause": "Response omissions or parser differences weaken browser protections",
+      "defense": "Shared security headers, constrained permissions and no-store response handling",
+      "implementation": "app.py::App.end_headers, App.parse_form",
+      "asserted_result": "Header and malformed-form assertions pass. Passive scan results are separate.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_headers_and_malformed_fields"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_headers_and_malformed_fields",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 8,
+      "topic": "Password storage and hashing",
+      "endpoint": "POST /register; POST /login",
+      "root_cause": "Plaintext or fast digest retained instead of a password hash",
+      "defense": "Argon2id with per-record salts and dedicated password verifier",
+      "implementation": "auth_security.py::hash_password, verify_password",
+      "asserted_result": "Fixture database holds Argon2id data. Registration performs one password hash for either branch.",
+      "tests": [
+        {
+          "method": "Storage/unit",
+          "case": "test_app.SecureShopTests.test_argon2id_password_storage"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_completion_evidence.CompletionHttpTests.test_taken_and_new_registration_each_perform_password_hash"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Storage/unit",
+          "case": "test_app.SecureShopTests.test_argon2id_password_storage",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_completion_evidence.CompletionHttpTests.test_taken_and_new_registration_each_perform_password_hash",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 9,
+      "topic": "Brute-force login protection",
+      "endpoint": "POST /login",
+      "root_cause": "No source/identity budgets before expensive verification",
+      "defense": "Atomic IP and IP/identity reservations before the verifier",
+      "implementation": "app.py::reserve_attempt, ip_budget, App.route_post",
+      "asserted_result": "At the source quota the route returns 429 without a verifier call. The concurrent credential budget is also enforced.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_completion_evidence.CompletionHttpTests.test_shared_source_login_budget_blocks_before_password_verification"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.BlueTeamWebTests.test_concurrent_login_attempts_are_reserved_before_hash"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_completion_evidence.CompletionHttpTests.test_shared_source_login_budget_blocks_before_password_verification",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.BlueTeamWebTests.test_concurrent_login_attempts_are_reserved_before_hash",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 10,
+      "topic": "Session fixation and management",
+      "endpoint": "POST /login; POST /logout; GET /account",
+      "root_cause": "Retained session token or permissive browser cookie behavior",
+      "defense": "Random hashed sessions, cookie flags, token rotation and invalidation",
+      "implementation": "app.py::App.get_session, App.rotate_session, App.session_cookie",
+      "asserted_result": "Both prior session rows are removed during rotation. Signed-out account access returns 401.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_session_rotation_removes_prior_sessions_on_login_and_logout"
+        }
+      ],
+      "historical_cases": [
+        "session-token"
+      ],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_session_rotation_removes_prior_sessions_on_login_and_logout",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 11,
+      "topic": "MFA and TOTP replay",
+      "endpoint": "POST /mfa",
+      "root_cause": "Factor not tied to the pending identity or timestep",
+      "defense": "Pending local identity, monotonic timestep and atomic completion",
+      "implementation": "auth_security.py::totp_at; app.py::verify_mfa_code, App.route_post",
+      "asserted_result": "Published time vectors agree. A previously used verification code returns 401.",
+      "tests": [
+        {
+          "method": "Unit",
+          "case": "test_completion_evidence.TotpReferenceTests.test_sha1_vectors_and_time_window"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_mfa_binds_second_factor_to_authenticated_user"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "Unit",
+          "case": "test_completion_evidence.TotpReferenceTests.test_sha1_vectors_and_time_window",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_mfa_binds_second_factor_to_authenticated_user",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 12,
+      "topic": "MFA lockout",
+      "endpoint": "POST /mfa",
+      "root_cause": "Failure state cleared before the lock expires",
+      "defense": "Persistent per-account throttle and transactionally enforced lock",
+      "implementation": "app.py::record_mfa_failure, mfa_lock_seconds, App.route_post",
+      "asserted_result": "Five invalid factors return 401 and the next attempt returns 429 after older attempt data expires.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_mfa_lockout_survives_rolling_window_reset"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_mfa_lockout_survives_rolling_window_reset",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 13,
+      "topic": "Recovery code reuse",
+      "endpoint": "POST /mfa; POST /mfa/recovery",
+      "root_cause": "Reusable or unrevoked recovery code",
+      "defense": "Hashed codes consumed once and entire old code set revoked upon regeneration",
+      "implementation": "app.py::verify_mfa_code, issue_recovery_codes",
+      "asserted_result": "Reused and replaced codes are rejected. Another unused fixture code still works.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_recovery_code_single_use_login"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_recovery_regeneration_replaces_old_set"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_recovery_code_single_use_login",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_recovery_regeneration_replaces_old_set",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 14,
+      "topic": "WebAuthn challenge replay",
+      "endpoint": "POST /passkey/auth/finish",
+      "root_cause": "Retained challenge or independent sessions created by a retry",
+      "defense": "Atomically claim the stored challenge once and verify the signed assertion",
+      "implementation": "app.py::App.claim_passkey_challenge; passkey_security.py::verify_assertion",
+      "asserted_result": "The concurrent assertion test completes exactly one valid session per round. Wrong purpose or challenge rejects.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.BlueTeamWebTests.test_concurrent_passkey_assertion_replay_allows_at_most_one_login"
+        },
+        {
+          "method": "Crypto unit",
+          "case": "test_blue_security.WebAuthnTests.test_challenge_replay_and_wrong_operation"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.BlueTeamWebTests.test_concurrent_passkey_assertion_replay_allows_at_most_one_login",
+          "status": "pass"
+        },
+        {
+          "method": "Crypto unit",
+          "case": "test_blue_security.WebAuthnTests.test_challenge_replay_and_wrong_operation",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 15,
+      "topic": "DAC",
+      "endpoint": "GET /order/{id}; educational café records",
+      "root_cause": "Unscoped ownership and reader grants",
+      "defense": "Check the local owner or recorded read grant",
+      "implementation": "authorization.py::dac",
+      "asserted_result": "Owner receipt is permitted. A peer or staff user has no access solely because of their role.",
+      "tests": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 16,
+      "topic": "MAC",
+      "endpoint": "Lab 7 restricted sharing and record writes",
+      "root_cause": "Grant given despite clearance or label",
+      "defense": "Required clearance and classification alignment checked regardless of a permissive DAC rule",
+      "implementation": "authorization.py::mac; authorization_demo.py::SCENARIOS",
+      "asserted_result": "Restricted external sharing and write-down are denied by MAC.",
+      "tests": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 17,
+      "topic": "RBAC",
+      "endpoint": "Admin and Lab 7 approval",
+      "root_cause": "Any role can perform staff or conflicting work",
+      "defense": "Role permission inheritance and authorship separation",
+      "implementation": "authorization.py::permissions, rbac; app.py::App.must_admin",
+      "asserted_result": "Admin-only operations remain role-gated. Own approval is denied.",
+      "tests": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models"
+        },
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models",
+          "status": "pass"
+        },
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 18,
+      "topic": "ABAC",
+      "endpoint": "Lab 7 recipe read",
+      "root_cause": "Work-context attributes ignored",
+      "defense": "Check department and on-duty context",
+      "implementation": "authorization.py::abac",
+      "asserted_result": "An off-duty recipient with record access is denied.",
+      "tests": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 19,
+      "topic": "PBAC",
+      "endpoint": "POST /admin/authorization; Admin routes",
+      "root_cause": "No central check for a staff policy decision",
+      "defense": "Central policy evaluation with explicit route enforcement",
+      "implementation": "authorization.py::policy_decision_point; app.py::App.must_admin",
+      "asserted_result": "An authorized share changes grant state. A denied share does not; regular customers cannot reach the lab.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 20,
+      "topic": "ReBAC",
+      "endpoint": "Lab 7 training guide",
+      "root_cause": "Missing team and folder relationship check",
+      "defense": "Require a viewer relationship through membership and resource parent",
+      "implementation": "authorization.py::rebac",
+      "asserted_result": "Team member can read the guide, user outside the relationship cannot.",
+      "tests": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 21,
+      "topic": "Deny-overrides and fail-closed decisions",
+      "endpoint": "Lab 7 combined decisions",
+      "root_cause": "Allow wins a conflict or abstention is interpreted as a permit",
+      "defense": "Explicit deny takes precedence and positive authorization is required",
+      "implementation": "authorization.py::combine, permits",
+      "asserted_result": "Conflicting and absent grants deny; a relevant allow with no deny can succeed.",
+      "tests": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_fail_closed_and_deny_overrides"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Policy unit",
+          "case": "test_authorization.AuthorizationTests.test_fail_closed_and_deny_overrides",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 22,
+      "topic": "SAML missing or invalid XML signature",
+      "endpoint": "POST /saml/acs (verifier)",
+      "root_cause": "Unsigned or wrongly signed identity trusted",
+      "defense": "Pinned IdP signing certificate and unique verified signed assertion",
+      "implementation": "saml_security.py::verify",
+      "asserted_result": "Missing signature, a wrong signing key and an expired pinned certificate are rejected.",
+      "tests": [
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+        },
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_signed_response_with_expired_pinned_certificate_is_rejected"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints",
+          "status": "pass"
+        },
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_signed_response_with_expired_pinned_certificate_is_rejected",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 23,
+      "topic": "SAML issuer or audience mismatch",
+      "endpoint": "POST /saml/acs (verifier)",
+      "root_cause": "Signed identity accepted for a different IdP or service provider",
+      "defense": "Match exact issuer and audience, recipient and destination",
+      "implementation": "saml_security.py::verify, signed_identity",
+      "asserted_result": "Local signed fixtures with the wrong issuer, audience, recipient or destination are rejected.",
+      "tests": [
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 24,
+      "topic": "SAML expired assertion",
+      "endpoint": "POST /saml/acs (verifier)",
+      "root_cause": "Time constraints missing or skipped",
+      "defense": "Validate signed assertion, bearer and optional session expiry before login",
+      "implementation": "saml_security.py::signed_identity",
+      "asserted_result": "Expired assertions and invalid or expired session-end fields reject.",
+      "tests": [
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+        },
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_signed_authentication_statement_requires_context_and_valid_session_end"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints",
+          "status": "pass"
+        },
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_signed_authentication_statement_requires_context_and_valid_session_end",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 25,
+      "topic": "SAML InResponseTo mismatch",
+      "endpoint": "POST /saml/acs",
+      "root_cause": "Callback accepted without a matching request and bound browser",
+      "defense": "Verify signed InResponseTo and corresponding anonymous flow and browser marker",
+      "implementation": "saml_security.py::signed_identity; app.py::App.saml_consume",
+      "asserted_result": "Mismatched signed correlation is rejected; a callback without the browser marker returns 403.",
+      "tests": [
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_saml.SamlTests.test_browser_state_is_required"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "Crypto unit",
+          "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_saml.SamlTests.test_browser_state_is_required",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 26,
+      "topic": "SAML response replay",
+      "endpoint": "POST /saml/acs",
+      "root_cause": "Pending request or assertion remains reusable",
+      "defense": "Atomic request claim and expiring assertion-ID replay store",
+      "implementation": "app.py::App.saml_consume",
+      "asserted_result": "Concurrent submissions return 303 and 403; exactly one authenticated session exists.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_saml.SamlTests.test_same_signed_callback_retried_concurrently_creates_one_session"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_saml.SamlTests.test_same_signed_callback_retried_concurrently_creates_one_session",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 27,
+      "topic": "Unauthorized SAML Admin mapping",
+      "endpoint": "SAML account link and POST /saml/acs",
+      "root_cause": "Federated claim trusted as a local role or link allowed for a staff account",
+      "defense": "Link a confirmed local customer only, derive authorization from the database and retain the local MFA flow",
+      "implementation": "manage_saml.py::main; app.py::App.saml_consume",
+      "asserted_result": "Administrator and duplicate links fail. Admin and unconfirmed users cannot complete SAML login.",
+      "tests": [
+        {
+          "method": "CLI",
+          "case": "test_completion_evidence.CompletionHttpTests.test_saml_operator_rejects_admin_and_duplicate_link"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_saml.SamlTests.test_local_admin_and_unconfirmed_customer_cannot_use_saml"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "CLI",
+          "case": "test_completion_evidence.CompletionHttpTests.test_saml_operator_rejects_admin_and_duplicate_link",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_saml.SamlTests.test_local_admin_and_unconfirmed_customer_cannot_use_saml",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 28,
+      "topic": "Price tampering",
+      "endpoint": "POST /cart/add; POST /checkout",
+      "root_cause": "Submitted browser total treated as authoritative",
+      "defense": "Derive prices and charge from SQLite at checkout",
+      "implementation": "app.py::App.route_post, App.cart_rows",
+      "asserted_result": "Treated the cart as a one-item DB-priced order, total 2499 cents.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_price_is_always_from_database"
+        }
+      ],
+      "historical_cases": [
+        "price-tampering"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_price_is_always_from_database",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 29,
+      "topic": "Invalid cart quantity",
+      "endpoint": "POST /cart/update",
+      "root_cause": "Out-of-range quantities written to cart",
+      "defense": "Reject values outside the integer and stock limits",
+      "implementation": "app.py::positive_int, App.route_post",
+      "asserted_result": "Quantity 101 returns 400 and previously stored quantity remains 1.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_quantity_outside_limit_preserves_the_existing_cart_line"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity"
+        }
+      ],
+      "historical_cases": [
+        "negative-qty"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_quantity_outside_limit_preserves_the_existing_cart_line",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 30,
+      "topic": "Coupon reuse",
+      "endpoint": "POST /checkout",
+      "root_cause": "Same coupon redeemable twice or detached from recipient",
+      "defense": "Database-backed usage check, recipient restriction and atomic coupon consumption",
+      "implementation": "app.py::App.route_post",
+      "asserted_result": "A valid one-time coupon works once. The second redemption returns 400.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_newsletter_issues_one_recipient_coupon_on_concurrent_signups"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock"
+        }
+      ],
+      "historical_cases": [
+        "coupon-reuse"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_newsletter_issues_one_recipient_coupon_on_concurrent_signups",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 31,
+      "topic": "Discount manipulation",
+      "endpoint": "POST /admin/coupon",
+      "root_cause": "Out-of-range discount stored or granted",
+      "defense": "Validate discount bounds at the authorized write boundary",
+      "implementation": "app.py::App.route_post, App.must_admin",
+      "asserted_result": "0% and 91% each return 400; neither coupon is created.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_admin_coupon_form_rejects_discounts_outside_supported_range"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_admin_coupon_form_rejects_discounts_outside_supported_range",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 32,
+      "topic": "Checkout replay and double charging",
+      "endpoint": "POST /checkout",
+      "root_cause": "Repeated confirmation charges the same checkout twice",
+      "defense": "Per-user idempotency key, shared transaction and existing receipt response",
+      "implementation": "app.py::App.route_post, transaction",
+      "asserted_result": "Matching responses are returned on retry. One paid order is stored and stock falls once.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_checkout_replay_returns_same_order_no_second_debit"
+        }
+      ],
+      "historical_cases": [
+        "checkout-replay"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_app.SecureShopTests.test_checkout_replay_returns_same_order_no_second_debit",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 33,
+      "topic": "Insufficient store credit",
+      "endpoint": "POST /checkout with available coupon",
+      "root_cause": "Debit, inventory, cart or coupon state changed before ability to pay is established",
+      "defense": "Check balance before mutations inside the checkout write transaction",
+      "implementation": "app.py::App.route_post, transaction",
+      "asserted_result": "Zero-credit customer receives 400. Order, coupon use, stock, balance and cart stay unchanged.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 34,
+      "topic": "Concurrent checkout and race conditions",
+      "endpoint": "POST /checkout across two requests",
+      "root_cause": "Concurrent purchase reads stale stock, cart or credit",
+      "defense": "Atomic SQLITE write lock and per-user idempotency key",
+      "implementation": "app.py::transaction, App.route_post",
+      "asserted_result": "Concurrent same-key responses produce one order. Distinct keys cannot charge the consumed cart twice.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_simultaneous_checkout_retries_return_one_receipt_and_charge_once"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_completion_evidence.CompletionHttpTests.test_two_tabs_cannot_use_different_keys_to_charge_the_same_cart_twice"
+        }
+      ],
+      "historical_cases": [],
+      "require_http_capture": false,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_release_flows.ReleaseFlowTests.test_simultaneous_checkout_retries_return_one_receipt_and_charge_once",
+          "status": "pass"
+        },
+        {
+          "method": "HTTP",
+          "case": "test_completion_evidence.CompletionHttpTests.test_two_tabs_cannot_use_different_keys_to_charge_the_same_cart_twice",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    },
+    {
+      "id": 35,
+      "topic": "Unauthorized order access",
+      "endpoint": "GET /orders; GET /order/{id}",
+      "root_cause": "Ownership enforced for details but missing on list, or vice versa",
+      "defense": "Scope both the receipt and order-history list to the authenticated owner",
+      "implementation": "app.py::App.route_get; authorization.py::dac",
+      "asserted_result": "Customer history includes only its own receipt. Another customer’s receipt returns 404.",
+      "tests": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner"
+        }
+      ],
+      "historical_cases": [
+        "idor-order"
+      ],
+      "require_http_capture": true,
+      "checks": [
+        {
+          "method": "HTTP",
+          "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner",
+          "status": "pass"
+        }
+      ],
+      "secure_status": "pass",
+      "naive_status": "not executed on this release",
+      "paired_status": "pending"
+    }
+  ],
+  "http_observations": [
+    {
+      "case": "test_app.BlueTeamWebTests.test_concurrent_login_attempts_are_reserved_before_hash",
+      "requests": [
+        {
+          "endpoint": "/login",
+          "expected_status": 401,
+          "fixture_input": "invalid fixture credential below its quota",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 401
+        },
+        {
+          "endpoint": "/login",
+          "expected_status": 429,
+          "fixture_input": "same fixture credential after quota",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 429
+        }
+      ],
+      "state_checks": [
+        "Eight requests: five 401, three 429, and five recorded attempts."
+      ],
+      "topics": [
+        9
+      ]
+    },
+    {
+      "case": "test_app.SecureShopTests.test_checkout_replay_returns_same_order_no_second_debit",
+      "requests": [
+        {
+          "endpoint": "/checkout",
+          "expected_status": 200,
+          "fixture_input": "first fixture checkout request",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 200
+        },
+        {
+          "endpoint": "/checkout",
+          "expected_status": 200,
+          "fixture_input": "legitimate retry of the same fixture checkout",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 200
+        }
+      ],
+      "state_checks": [
+        "The same receipt was returned; one order, charge and stock change persisted."
+      ],
+      "topics": [
+        32
+      ]
+    },
+    {
+      "case": "test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity",
+      "requests": [
+        {
+          "endpoint": "/checkout",
+          "expected_status": 200,
+          "fixture_input": "first eligible coupon redemption",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 200
+        },
+        {
+          "endpoint": "/checkout",
+          "expected_status": 400,
+          "fixture_input": "same fixture coupon a second time",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 400
+        }
+      ],
+      "state_checks": [
+        "The second redemption was declined as already used."
+      ],
+      "topics": [
+        30
+      ]
+    },
+    {
+      "case": "test_app.SecureShopTests.test_mfa_binds_second_factor_to_authenticated_user",
+      "requests": [
+        {
+          "endpoint": "/mfa",
+          "expected_status": 200,
+          "fixture_input": "valid factor for the pending fixture",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 200
+        },
+        {
+          "endpoint": "/mfa",
+          "expected_status": 401,
+          "fixture_input": "previously accepted fixture time step",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 401
+        }
+      ],
+      "state_checks": [
+        "The first factor completion reached only its own account."
+      ],
+      "topics": [
+        11
+      ]
+    },
+    {
+      "case": "test_app.SecureShopTests.test_mfa_lockout_survives_rolling_window_reset",
+      "requests": [
+        {
+          "endpoint": "/mfa",
+          "expected_status": 401,
+          "fixture_input": "first invalid fixture factor",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 401
+        },
+        {
+          "endpoint": "/mfa",
+          "expected_status": 429,
+          "fixture_input": "invalid fixture factor after lockout",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 429
+        }
+      ],
+      "state_checks": [
+        "Five initial failures and active lock remained across request-log cleanup."
+      ],
+      "topics": [
+        12
+      ]
+    },
+    {
+      "case": "test_app.SecureShopTests.test_price_is_always_from_database",
+      "requests": [
+        {
+          "endpoint": "/checkout",
+          "expected_status": 200,
+          "fixture_input": "fixture with a conflicting submitted total of one cent",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 200
+        }
+      ],
+      "state_checks": [
+        "The persisted charge was 2499 cents, from catalogue pricing."
+      ],
+      "topics": [
+        28
+      ]
+    },
+    {
+      "case": "test_app.SecureShopTests.test_sql_query_input_does_not_expand_search",
+      "requests": [
+        {
+          "endpoint": "/",
+          "expected_status": 200,
+          "fixture_input": "existing structured-looking search fixture",
+          "follow_redirects": true,
+          "method": "GET",
+          "observed_status": 200
+        }
+      ],
+      "state_checks": [
+        "The search did not broaden to include the Spanish Latte fixture."
+      ],
+      "topics": [
+        1
+      ]
+    },
+    {
+      "case": "test_app.SecureShopTests.test_xss_escaped_and_no_html_injection",
+      "requests": [
+        {
+          "endpoint": "/account",
+          "expected_status": 200,
+          "fixture_input": "saved markup-like fixture shown in account view",
+          "follow_redirects": true,
+          "method": "GET",
+          "observed_status": 200
+        }
+      ],
+      "state_checks": [
+        "Profile data was escaped and Content-Security-Policy was present."
+      ],
+      "topics": [
+        2
+      ]
+    },
+    {
+      "case": "test_saml.SamlTests.test_same_signed_callback_retried_concurrently_creates_one_session",
+      "requests": [
+        {
+          "endpoint": "/saml/acs",
+          "expected_status": 303,
+          "fixture_input": "accepted signed fixture callback",
+          "follow_redirects": false,
+          "method": "POST",
+          "observed_status": 303
+        },
+        {
+          "endpoint": "/saml/acs",
+          "expected_status": 403,
+          "fixture_input": "duplicate delivery of the same fixture callback",
+          "follow_redirects": false,
+          "method": "POST",
+          "observed_status": 403
+        }
+      ],
+      "state_checks": [
+        "Exactly one authenticated fixture session was stored."
+      ],
+      "topics": [
+        26
+      ]
+    },
+    {
+      "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_admin_coupon_form_rejects_discounts_outside_supported_range",
+      "requests": [
+        {
+          "endpoint": "/admin/coupon",
+          "expected_status": 400,
+          "fixture_input": "discount percentage 0",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 400
+        },
+        {
+          "endpoint": "/admin/coupon",
+          "expected_status": 400,
+          "fixture_input": "discount percentage 91",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 400
+        }
+      ],
+      "state_checks": [
+        "No out-of-range coupon row was created."
+      ],
+      "topics": [
+        31
+      ]
+    },
+    {
+      "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner",
+      "requests": [
+        {
+          "endpoint": "/orders",
+          "expected_status": 200,
+          "fixture_input": "second customer order history",
+          "follow_redirects": true,
+          "method": "GET",
+          "observed_status": 200
+        },
+        {
+          "endpoint": "/order/{fixture-id}",
+          "expected_status": 404,
+          "fixture_input": "receipt belongs to the first customer",
+          "follow_redirects": true,
+          "method": "GET",
+          "observed_status": 404
+        }
+      ],
+      "state_checks": [
+        "History contains exactly the active customer receipt."
+      ],
+      "topics": [
+        4,
+        35
+      ]
+    },
+    {
+      "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance",
+      "requests": [
+        {
+          "endpoint": "/account",
+          "expected_status": 200,
+          "fixture_input": "valid display name with unsupported role and balance fields",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 200
+        },
+        {
+          "endpoint": "/admin",
+          "expected_status": 403,
+          "fixture_input": "same customer session after profile save",
+          "follow_redirects": true,
+          "method": "GET",
+          "observed_status": 403
+        }
+      ],
+      "state_checks": [
+        "Only the display name changed. Customer role and 10,000-cent balance stayed unchanged."
+      ],
+      "topics": [
+        5,
+        6
+      ]
+    },
+    {
+      "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock",
+      "requests": [
+        {
+          "endpoint": "/checkout",
+          "expected_status": 400,
+          "fixture_input": "one item and a valid 10% coupon with zero available cents",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 400
+        }
+      ],
+      "state_checks": [
+        "Zero orders and coupon uses; stock, balance and cart quantity unchanged."
+      ],
+      "topics": [
+        30,
+        33
+      ]
+    },
+    {
+      "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_profile_write_without_csrf_leaves_profile_unchanged",
+      "requests": [
+        {
+          "endpoint": "/account",
+          "expected_status": 403,
+          "fixture_input": "display name update without a form token",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 403
+        }
+      ],
+      "state_checks": [
+        "The existing profile display name stayed unchanged."
+      ],
+      "topics": [
+        3
+      ]
+    },
+    {
+      "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_quantity_outside_limit_preserves_the_existing_cart_line",
+      "requests": [
+        {
+          "endpoint": "/cart/update",
+          "expected_status": 400,
+          "fixture_input": "set quantity to 101",
+          "follow_redirects": true,
+          "method": "POST",
+          "observed_status": 400
+        }
+      ],
+      "state_checks": [
+        "The existing cart quantity remained 1."
+      ],
+      "topics": [
+        29
+      ]
+    }
+  ]
+}

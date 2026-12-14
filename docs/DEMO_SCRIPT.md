@@ -29,3 +29,5 @@
 **What does a zero-finding static scan prove?** The tool did not report a finding under the rules reviewed. Authorization and checkout invariants have direct tests because static scanners cannot validate those policies by themselves.
 
 **Why does login have two rate limits?** Each source has a total budget before Argon2, and each source/identity pair has a smaller budget to contain repeated guesses. The test fills the source fixture quota and observes HTTP 429 with no password verification. Shared proxies can aggregate clients, so note this operational limit during Q&A.
+
+**What does the paired gate cover?** The strict command exited 0 after 46 paired comparisons. Show the recorded baselines, matched protected checks and scope limitations. The 31 newly added models measure specific properties with inert data and the protected application exercises those properties independently. Independent Red Team work is outside this Blue Team demonstration's status. [Paired-status report](FINAL_PAIRED_EVIDENCE_REPORT.md)

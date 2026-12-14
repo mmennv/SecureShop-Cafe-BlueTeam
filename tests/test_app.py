@@ -1,6 +1,7 @@
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import io
+import json
 import os
 import re
 import tempfile
@@ -46,6 +47,21 @@ class WebTestHelpers:
         self.jar = CookieJar()
         self.client = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
         self.get('/')
+
+    def record_http(self, topics, requests, state_checks):
+        """Publish fixture inputs and verified facts without raw session or response data."""
+        print('SECURE_HTTP ' + json.dumps({
+            'case': self.id().removeprefix('__main__.'),
+            'topics': topics,
+            'requests': requests,
+            'state_checks': state_checks,
+        }, sort_keys=True))
+
+    def http_check(self, method, endpoint, scenario, expected, actual, *, follow_redirects=True):
+        self.assertEqual(actual, expected)
+        return {'method': method, 'endpoint': endpoint, 'fixture_input': scenario,
+                'expected_status': expected, 'observed_status': actual,
+                'follow_redirects': follow_redirects}
 
     def request(self, method, path, data=None, opener=None):
         req = urllib.request.Request(self.base + path, method=method,
@@ -152,6 +168,8 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
         self.assertNotIn(payload,body)
         self.assertIn('&lt;script&gt;',body)
         self.assertIn('Content-Security-Policy',headers)
+        observed = self.http_check('GET', '/account', 'saved markup-like fixture shown in account view', 200, status)
+        self.record_http([2], [observed], ['Profile data was escaped and Content-Security-Policy was present.'])
 
     def test_coupon_single_use_and_no_negative_quantity(self):
         email,pw=self.create_user('coupon@example.test')
@@ -164,10 +182,14 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
         status,body,_=self.checkout({'coupon':'TEST10'})
         self.assertEqual(status,200)
         self.assertIn('$22.50',body)
+        first_status = status
         self.post('/cart/add',{'product_id':'1','qty':'1'})
         status,body,_=self.checkout({'coupon':'TEST10'})
         self.assertEqual(status,400)
         self.assertIn('already used',body)
+        initial = self.http_check('POST', '/checkout', 'first eligible coupon redemption', 200, first_status)
+        repeat = self.http_check('POST', '/checkout', 'same fixture coupon a second time', 400, status)
+        self.record_http([30], [initial, repeat], ['The second redemption was declined as already used.'])
 
 
     def test_newsletter_never_displays_coupon_to_submitter(self):
@@ -225,6 +247,8 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
         with app.db() as c:
             total=c.execute('SELECT total_cents FROM orders WHERE user_id=(SELECT id FROM users WHERE email=?)',(email,)).fetchone()['total_cents']
         self.assertEqual(total,2499)
+        checkout = self.http_check('POST', '/checkout', 'fixture with a conflicting submitted total of one cent', 200, status)
+        self.record_http([28], [checkout], [f'The persisted charge was {total} cents, from catalogue pricing.'])
 
     def test_checkout_replay_returns_same_order_no_second_debit(self):
         email,pw=self.create_user('replay@example.test')
@@ -235,6 +259,7 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
         status,body,_=self.checkout(key=key)
         self.assertEqual(status,200)
         self.assertIn('Order confirmed',body)
+        first_status = status
         status,body2,_=self.checkout(key=key)  # replayed double-submit
         self.assertEqual(status,200)
         self.assertEqual(body,body2)
@@ -243,6 +268,9 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
             self.assertEqual(c.execute('SELECT COUNT(*) AS n FROM orders WHERE user_id=?',(uid,)).fetchone()['n'],1)
             self.assertEqual(c.execute('SELECT credit_cents FROM users WHERE id=?',(uid,)).fetchone()['credit_cents'],10000-2499)
             self.assertEqual(c.execute('SELECT stock FROM products WHERE id=1').fetchone()['stock'],39)
+        initial = self.http_check('POST', '/checkout', 'first fixture checkout request', 200, first_status)
+        retry = self.http_check('POST', '/checkout', 'legitimate retry of the same fixture checkout', 200, status)
+        self.record_http([32], [initial, retry], ['The same receipt was returned; one order, charge and stock change persisted.'])
 
     def test_checkout_bypass_blocked_and_no_side_effect(self):
         email,pw=self.create_user('workflow@example.test')
@@ -304,10 +332,14 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
         self.assertEqual(status,200)
         self.assertIn('My account',body)
         self.assertIn(email,body)
+        accepted = status
         self.post('/logout',{})
         self.login(email,pw)
         status,_,_=self.post('/mfa',{'code':code})
         self.assertEqual(status,401)
+        first = self.http_check('POST', '/mfa', 'valid factor for the pending fixture', 200, accepted)
+        reused = self.http_check('POST', '/mfa', 'previously accepted fixture time step', 401, status)
+        self.record_http([11], [first, reused], ['The first factor completion reached only its own account.'])
 
     def test_recovery_code_single_use_login(self):
         email,pw=self.create_user('recovery@example.test')
@@ -387,6 +419,9 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
             state=c.execute('SELECT failures,locked_until FROM mfa_throttles WHERE user_id=?',(uid,)).fetchone()
             self.assertGreaterEqual(state['failures'],5)
             self.assertGreater(state['locked_until'],int(time.time()))
+        invalid = self.http_check('POST', '/mfa', 'first invalid fixture factor', 401, failures[0])
+        locked = self.http_check('POST', '/mfa', 'invalid fixture factor after lockout', 429, status)
+        self.record_http([12], [invalid, locked], ['Five initial failures and active lock remained across request-log cleanup.'])
 
     def test_unverified_registration_does_not_reserve_email(self):
         email='pending-owner@example.test'
@@ -425,6 +460,8 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
         status,body,_=self.get('/?q=%27%20OR%201%3D1--')
         self.assertEqual(status,200)
         self.assertNotIn('Spanish Latte</a>',body)
+        observed = self.http_check('GET', '/', 'existing structured-looking search fixture', 200, status)
+        self.record_http([1], [observed], ['The search did not broaden to include the Spanish Latte fixture.'])
 
 
     def test_audit_records_login_and_denied_admin_without_secrets(self):
@@ -498,6 +535,9 @@ class BlueTeamWebTests(WebTestHelpers, unittest.TestCase):
         with app.db() as c:
             key=app.token_hash('127.0.0.1|parallel-login@example.test')
             self.assertEqual(c.execute('SELECT COUNT(*) AS n FROM login_attempts WHERE key_hash=?',(key,)).fetchone()['n'],5)
+        rejected = self.http_check('POST', '/login', 'invalid fixture credential below its quota', 401, min(statuses))
+        limited = self.http_check('POST', '/login', 'same fixture credential after quota', 429, max(statuses))
+        self.record_http([9], [rejected, limited], ['Eight requests: five 401, three 429, and five recorded attempts.'])
 
     def test_concurrent_passkey_assertion_replay_allows_at_most_one_login(self):
         import hashlib,json,struct

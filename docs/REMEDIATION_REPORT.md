@@ -39,3 +39,7 @@ The independent 64-test baseline passed. The expanded run passed 76 tests. Stati
 | The SAML linking command waited for interactive input while holding a SQLite writer transaction. | Collect and validate the subject before acquiring the lock. Enforce local role and uniqueness in the transaction. | An independent SQLite connection can write during the test prompt. Link/unlink succeeds for a confirmed customer. Admin and duplicate link attempts are rejected. |
 
 All observed outcomes use disposable data. [Completion evidence](../evidence/completion/secure-suite.txt)
+
+## Final protected-side follow-up
+
+No new production security defect was confirmed during the final Blue Team regression run. The audit added tests for expired-session invalidation, independent WebAuthn origin and RP-ID verification, and competition for a single stock unit across two customers. Three stock race rounds each produced one paid order, one debit, zero remaining stock, and the second buyer's unchanged balance. The application source and SQLite schema were unchanged. [Observed outcomes](../evidence/final-quality-gate/summary.md#captured-http-results)

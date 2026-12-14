@@ -59,3 +59,35 @@ The legacy material contains no paired rows for the current Lab 7 policy combina
 - **Real browser with test authenticator.** Chrome used a virtual CTAP2 authenticator and a narrow viewport. Its successful actions establish Chromium behavior in that profile. Physical-device, native passkey manager and mobile passkey cases remain pending. [Chrome evidence](../evidence/completion/browser.txt)
 
 Current paired execution against deliberately weak implementations was not performed. Historical results are cited only as historical evidence. New, repeatable evidence in this package concerns the protected application.
+
+## Latest evidence release
+
+The current audit reproduced the 83-test Completion ZIP in a fresh environment, added six protected-app HTTP tests, and ran all 89 tests using disposable SQLite and loopback. It also reviewed the earlier sanitized inventory of ten historical pairs. New executable vulnerable examples and fresh paired attack results remain outside the executed evidence.
+
+### Reproduce the protected checks
+
+In an extracted copy on macOS:
+
+```sh
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-saml.txt
+python scripts/record_topic_evidence.py --output-dir evidence/reproduced-topics
+```
+
+The runner resolves the 35 named topics to test cases from the actual unittest output. A failure, skipped assertion, absent mapped case, or missing required HTTP observation produces an incomplete or failed record and a nonzero exit. A secure-side pass never changes the paired field from pending. Every HTTP record refers to a specific executed test and includes the method, endpoint, safe description of the fixture, expected response, observed status and database invariant. The HTTP table identifies whether the test client followed redirects, so a checkout receipt’s 200 is distinguishable from the original redirect. [Run summary](../evidence/topic-verification/summary.md) · [Machine-readable evidence](../evidence/topic-verification/results.json)
+
+### Read the evidence by method
+
+- **Loopback HTTP.** Checked profile and role separation, owner-only history, CSRF-protected profile updates, quantity and discount limits, and insufficient-credit rollback through the protected application. The report includes observed statuses and state checks, plus selected authentication, SAML and commerce results captured from prior test cases. [Captured HTTP observations](../evidence/topic-verification/summary.md#captured-http-results)
+- **Policy and cryptographic assertions.** Lab 7 DAC, MAC, RBAC, ABAC, PBAC, ReBAC and combination behavior are mapped by name. Offline SAML fixtures check signature, issuer/audience, expiry, request binding and replay. TOTP and WebAuthn tests include independent time vectors, signature validation and challenge reuse checks. Their evidence labels specify HTTP or unit/cryptographic mode. [Mapped assertions](../evidence/topic-verification/summary.md#defenses-exercised-by-mapped-assertions)
+- **Static and passive.** Bandit, Semgrep, the Semgrep rule's two controls, and the isolated ZAP baseline are separately reported. The prior suspected catalogue XSS finding remains a reviewed false positive for the sampled attribute. [Lab 9 report](LAB_9_SCAN_REPORT.md)
+- **Browser.** The Chrome walkthrough uses a virtual authenticator on localhost. Native devices, Safari and physical mobile tests require the team's follow-up. [Browser output](../evidence/topic-verification/browser.txt) · [Manual checklist](MANUAL_BROWSER_CHECKLIST.md)
+
+The [35-topic gap table](../evidence/topic-verification/gaps.md) links each topic to historical evidence if available, the exact verified local test IDs, what evidence is missing and its status. For controls such as password storage, signature validity, and policy combination, direct storage or unit-fixture assertions are the appropriate protected-side evidence. They are not labeled as HTTP or penetration-test results.
+
+## Blue Team strict acceptance run
+
+The [46-topic paired-status report](FINAL_PAIRED_EVIDENCE_REPORT.md) lists every expanded topic and the actual reported result. The branch baseline reproduced all 105 original cases and 15 comparisons. The current run passed those 105 cases and 31 additional comparison tests. The evidence runner records 31 sanitized HTTP responses, including one expired session case and three last-unit checkout races. All 46 secure-side rows passed using test assertions or source-attested Lab 9 reports.
+
+The strict runner returned exit **0** with 46 scoped comparisons passed and zero failed or pending. The 31 new rows record observed model behavior and its limits next to the independently verified protective behavior. Historical records remain provenance only. The independent Red Team exercise is outside this Blue Team assessment and is excluded from the acceptance total. [Observed HTTP and stored-state results](../evidence/final-quality-gate/summary.md#captured-http-results) · [Machine-readable gate](../evidence/final-quality-gate/results.json)

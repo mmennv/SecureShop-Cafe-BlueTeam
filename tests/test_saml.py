@@ -283,3 +283,6 @@ class SamlTests(WebTestHelpers, unittest.TestCase):
                                           'WHERE users.email=?', ('concurrent-saml@example.test',)).fetchone()
                 self.assertEqual(rows[0], 1)
             print(f'SECURE_EVIDENCE SAML fixture callback retry: HTTP {statuses}, authenticated session rows {rows[0]}')
+            accepted = self.http_check('POST', '/saml/acs', 'accepted signed fixture callback', 303, statuses[0], follow_redirects=False)
+            denied = self.http_check('POST', '/saml/acs', 'duplicate delivery of the same fixture callback', 403, statuses[1], follow_redirects=False)
+            self.record_http([26], [accepted, denied], ['Exactly one authenticated fixture session was stored.'])

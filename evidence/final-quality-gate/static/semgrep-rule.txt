@@ -1,0 +1,1 @@
+Semgrep rule verification exit=0. Expected and reported match lines are in semgrep-control.json.

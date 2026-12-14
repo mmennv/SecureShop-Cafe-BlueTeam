@@ -1,0 +1,325 @@
+SecureShop protected-suite observations
+Command: python -m unittest discover -s tests -v
+Process exit: 0
+
+naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_cart_quantity_is_bounded ... ok
+naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_checkout_preserves_balance_when_credit_is_insufficient ... ok
+naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_discount_above_supported_range_does_not_create_coupon ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_a_correlated_delivery_may_name_a_completed_flow ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_attached_signature_bytes_do_not_validate_changed_content ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_authenticated_status_does_not_prove_staff_membership ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_collapsing_repeated_fields_discards_ambiguity ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_counting_repeat_receipts_as_sales_overstates_one_operation ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_counting_work_without_a_budget_admits_an_extra_item ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_coupon_existence_alone_does_not_account_for_prior_use ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_current_step_may_already_be_consumed ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_derived_totals_depend_on_the_price_source ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_distinct_public_labels_reveal_a_record_category ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_distinct_request_labels_can_refer_to_one_cart ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_first_match_silently_selects_from_ambiguous_harmless_xml ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_generic_field_list_includes_restricted_properties ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_identifier_lookup_omits_the_owner ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_independent_stock_snapshots_overstate_available_units ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_issued_record_is_not_proof_of_an_unused_current_record ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_markup_becomes_an_element_when_treated_as_markup ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_nonempty_reference_can_be_for_a_different_request ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_presence_only_index_retains_expired_record ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_present_issuer_name_is_not_a_configured_issuer ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_present_origin_and_party_names_can_still_mismatch ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_provider_labels_do_not_establish_local_privilege ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_relabeling_context_without_rotation_keeps_old_identity ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_rolling_count_alone_has_no_persistent_lock_state ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_session_presence_does_not_prove_form_intent ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_three_present_routing_labels_can_name_the_wrong_target ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_two_paper_snapshots_can_both_describe_one_pending_item ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_unscoped_history_counts_another_owners_order ... ok
+naive_secure_evidence.test_paper_models.PaperControlModels.test_well_formed_time_window_can_already_have_ended ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_abac_requires_active_duty ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_combiner_rejects_conflicts_and_abstentions ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_dac_requires_ownership_or_a_grant ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_mac_checks_both_sharing_clearances ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_pbac_applies_the_central_management_policy ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_rbac_separates_approval_from_authorship ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_rebac_requires_the_membership_edge ... ok
+naive_secure_evidence.test_sqlite_models.SQLiteControlModels.test_bound_sql_value_stays_text_instead_of_evaluating ... ok
+naive_secure_evidence.test_sqlite_models.SQLiteControlModels.test_checkout_transaction_blocks_a_competing_writer_and_hides_partial_state ... ok
+naive_secure_evidence.test_transport_comparison.TransportComparisonTests.test_https_mode_marks_cookie_secure_and_emits_hsts ... ok
+test_app.BlueTeamWebTests.test_concurrent_login_attempts_are_reserved_before_hash ... ok
+test_app.BlueTeamWebTests.test_concurrent_passkey_assertion_replay_allows_at_most_one_login ... ok
+test_app.BlueTeamWebTests.test_login_with_partial_typing_enrollment ... ok
+test_app.BlueTeamWebTests.test_optional_enforced_passkey_login_cannot_bypass_gate ... ok
+test_app.BlueTeamWebTests.test_passkey_register_and_assertion_over_http ... ok
+test_app.BlueTeamWebTests.test_passkey_setup_requires_authenticated_session_and_password ... ok
+test_app.BlueTeamWebTests.test_passkey_signature_and_location_time_policy_denials_over_http ... ok
+test_app.BlueTeamWebTests.test_security_js_served_and_csp_allows_own_script ... ok
+test_app.BlueTeamWebTests.test_security_page_protected_and_behaviour_five_enrollments ... ok
+test_app.SecureShopTests.test_argon2id_password_storage ... ok
+test_app.SecureShopTests.test_audit_log_only_visible_to_admin ... ok
+test_app.SecureShopTests.test_audit_records_login_and_denied_admin_without_secrets ... ok
+test_app.SecureShopTests.test_audit_rejects_unrecognized_event ... ok
+test_app.SecureShopTests.test_cafe_catalog_and_category_filters ... ok
+test_app.SecureShopTests.test_checkout_bypass_blocked_and_no_side_effect ... ok
+test_app.SecureShopTests.test_checkout_replay_returns_same_order_no_second_debit ... ok
+test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity ... ok
+test_app.SecureShopTests.test_csrf_missing_blocks_writes ... ok
+test_app.SecureShopTests.test_exceptional_email_rejected_not_truncated ... ok
+test_app.SecureShopTests.test_idor_and_admin_denied ... ok
+test_app.SecureShopTests.test_login_cart_and_checkout ... ok
+test_app.SecureShopTests.test_mfa_binds_second_factor_to_authenticated_user ... ok
+test_app.SecureShopTests.test_mfa_enrollment_and_wrong_password ... ok
+test_app.SecureShopTests.test_mfa_lockout_survives_rolling_window_reset ... ok
+test_app.SecureShopTests.test_newsletter_never_displays_coupon_to_submitter ... ok
+test_app.SecureShopTests.test_price_is_always_from_database ... ok
+test_app.SecureShopTests.test_recovery_code_single_use_login ... ok
+test_app.SecureShopTests.test_recovery_regeneration_replaces_old_set ... ok
+test_app.SecureShopTests.test_registration_and_confirmation_required ... ok
+test_app.SecureShopTests.test_registration_ip_budget ... ok
+test_app.SecureShopTests.test_registration_response_does_not_reveal_existing_email ... ok
+test_app.SecureShopTests.test_send_mail_dev_outbox_without_smtp ... ok
+test_app.SecureShopTests.test_send_mail_uses_smtp_when_configured ... ok
+test_app.SecureShopTests.test_sql_query_input_does_not_expand_search ... ok
+test_app.SecureShopTests.test_unknown_email_login_still_runs_argon2 ... ok
+test_app.SecureShopTests.test_unverified_registration_does_not_reserve_email ... ok
+test_app.SecureShopTests.test_xss_escaped_and_no_html_injection ... ok
+test_authorization.AuthorizationTests.test_fail_closed_and_deny_overrides ... ok
+test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models ... ok
+test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate ... ok
+test_blue_security.BehavioralTests.test_five_samples_then_anomaly ... ok
+test_blue_security.BehavioralTests.test_invalid_timings_are_not_trusted ... ok
+test_blue_security.BehavioralTests.test_requires_five_samples ... ok
+test_blue_security.GeoTimeTests.test_distance_policy_boundary_near_50_km ... ok
+test_blue_security.GeoTimeTests.test_haversine ... ok
+test_blue_security.GeoTimeTests.test_hour_window_boundaries ... ok
+test_blue_security.GeoTimeTests.test_location_time_policy ... ok
+test_blue_security.WebAuthnTests.test_assertion_flags_and_extension_structure ... ok
+test_blue_security.WebAuthnTests.test_cbor_rejects_unsupported_encoding ... ok
+test_blue_security.WebAuthnTests.test_challenge_replay_and_wrong_operation ... ok
+test_blue_security.WebAuthnTests.test_exact_origin_port_and_rp_id_are_independent_checks ... ok
+test_blue_security.WebAuthnTests.test_none_attestation_requires_empty_statement ... ok
+test_blue_security.WebAuthnTests.test_registration_none_attestation_and_real_es256_assertion ... ok
+test_blue_security.WebAuthnTests.test_rp_id_and_uv_required ... ok
+test_completion_evidence.CompletionHttpTests.test_passkey_listing_is_account_scoped_and_expired_challenge_is_rejected ... ok
+test_completion_evidence.CompletionHttpTests.test_saml_operator_can_link_and_unlink_without_locking_during_prompt ... ok
+test_completion_evidence.CompletionHttpTests.test_saml_operator_rejects_admin_and_duplicate_link ... ok
+test_completion_evidence.CompletionHttpTests.test_shared_source_login_budget_blocks_before_password_verification ... ok
+test_completion_evidence.CompletionHttpTests.test_taken_and_new_registration_each_perform_password_hash ... ok
+test_completion_evidence.CompletionHttpTests.test_two_tabs_cannot_use_different_keys_to_charge_the_same_cart_twice ... ok
+test_completion_evidence.TotpReferenceTests.test_sha1_vectors_and_time_window ... ok
+test_control_comparisons.ControlComparisonTests.test_login_response_header_baseline ... ok
+test_control_comparisons.ControlComparisonTests.test_registration_password_storage ... ok
+test_migrations.MigrationTests.test_additive_upgrade_keeps_legacy_credit_session_order_and_recovery ... ok
+test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants ... ok
+test_release_flows.ReleaseFlowTests.test_admin_can_maintain_products_coupons_and_customers ... ok
+test_release_flows.ReleaseFlowTests.test_anonymous_catalogue_starts_session_without_redirect ... ok
+test_release_flows.ReleaseFlowTests.test_browser_passkey_parser_exhaustion_is_rejected_with_http_response ... ok
+test_release_flows.ReleaseFlowTests.test_cart_update_remove_and_credit_decline_is_atomic ... ok
+test_release_flows.ReleaseFlowTests.test_catalogue_category_and_search_render_as_data ... ok
+test_release_flows.ReleaseFlowTests.test_headers_and_malformed_fields ... ok
+test_release_flows.ReleaseFlowTests.test_invalid_and_unknown_resource_id_paths_return_not_found ... ok
+test_release_flows.ReleaseFlowTests.test_newsletter_issues_one_recipient_coupon_on_concurrent_signups ... ok
+test_release_flows.ReleaseFlowTests.test_session_rotation_removes_prior_sessions_on_login_and_logout ... ok
+test_release_flows.ReleaseFlowTests.test_simultaneous_checkout_retries_return_one_receipt_and_charge_once ... ok
+test_saml.SamlTests.test_acs_profile_rejects_extra_assertion_and_doctype ... ok
+test_saml.SamlTests.test_browser_state_is_required ... ok
+test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints ... ok
+test_saml.SamlTests.test_disabled_routes_and_login_option ... ok
+test_saml.SamlTests.test_existing_mfa_and_safe_local_mapping ... ok
+test_saml.SamlTests.test_https_configuration_requires_secure_cookie_and_idp_transport ... ok
+test_saml.SamlTests.test_local_admin_and_unconfirmed_customer_cannot_use_saml ... ok
+test_saml.SamlTests.test_metadata_sp_initiation_callback_local_role_replay_and_logout ... ok
+test_saml.SamlTests.test_same_signed_callback_retried_concurrently_creates_one_session ... ok
+test_saml.SamlTests.test_signed_authentication_statement_requires_context_and_valid_session_end ... ok
+test_saml.SamlTests.test_signed_response_with_expired_pinned_certificate_is_rejected ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_admin_coupon_form_rejects_discounts_outside_supported_range ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_concurrent_customers_cannot_both_buy_the_last_unit ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_expired_customer_session_cannot_read_account ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_profile_write_without_csrf_leaves_profile_unchanged ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_quantity_outside_limit_preserves_the_existing_cart_line ... ok
+
+Passkey: account credential listing HTTP 200 with one matching key; expired registration challenge HTTP 403.
+SAML operator CLI: the prompt allowed another SQLite writer; link and unlink verified.
+SAML operator CLI: duplicate and administrator denied; one approved binding remains.
+Shared source login quota: HTTP 429, zero password verifier calls.
+Registration: two HTTP 200 responses with identical bodies, two password hashes, one verification delivery.
+Checkout with distinct request keys: HTTP 200 then 400; 1 order, 2499 cents, one item deducted.
+TOTP: six RFC 6238 SHA-1 vectors and acceptance-window checks passed.
+Injected JSON parser failure: registration HTTP 400, assertion HTTP 403. Existing account session still active.
+Catalogue category coffee and literal 'Café & "milk" <cream>': HTTP 200, escaped text and fixed link. Unknown category: HTTP 200, all-categories fallback.
+Out-of-range and extra-segment resource URLs: [('/product/0', 404), ('/product/1000000001', 404), ('/product/archive/1', 404), ('/order/0', 404), ('/order/1000000001', 404), ('/order/archive/1', 404)].
+Session lifecycle: cookie rotated twice, both prior rows removed, account after logout HTTP 401.
+Simultaneous checkout retry: receipt statuses [200, 200], orders 1, total cents 2499, stock delta -1.
+SAML fixture callback retry: HTTP [303, 403], authenticated session rows 1
+
+Recorded comparisons
+1. SQL injection [PASS]
+Baseline: SQLite evaluated the fixed arithmetic expression to 42.
+Protected: SQLite binding retained the literal text '20 + 22'. The mapped catalogue test independently checked literal search.
+Model scope: Fixed read-only statements on an empty database demonstrate syntax versus value. No input is interpolated into SQL and no injection is executed by the model.
+2. Cross-site scripting [PASS]
+Baseline: Paper model observed {"elements_created": ["em"]}
+Protected: Mapped protected assertions pass. Markup-like profile text is encoded. The selected catalogue category stays within the allowlist.
+Model scope: Harmless formatting parsed as an element. Models the text/markup boundary only; no script or browser execution.
+3. Cross-site request forgery [PASS]
+Baseline: Paper model observed {"eligible": true, "proof_present": false}
+Protected: Mapped protected assertions pass. Removing the form token produces 403 and leaves the stored profile unchanged.
+Model scope: Cookie-presence-only eligibility for a fictional form. No cross-site request or write.
+4. Insecure direct object reference [PASS]
+Baseline: Paper model observed {"foreign_cards_matched": 1}
+Protected: Mapped protected assertions pass. Other-customer receipt returns 404. Unrelated order IDs stay out of active history.
+Model scope: An identifier-only match in an inert index for viewer first. No receipt contents or access.
+5. Broken access control [PASS]
+Baseline: Paper model observed {"staff": false, "staff_candidate": true}
+Protected: Mapped protected assertions pass. The customer receives 403 at staff routes. Allowed staff actions are audited.
+Model scope: An authentication-only gate on paper metadata includes a non-staff candidate.
+6. Privilege escalation [PASS]
+Baseline: Paper model observed {"extra_write_candidates": ["credit", "role"]}
+Protected: Mapped protected assertions pass. Display name updates. Customer role and existing balance persist. Admin remains 403.
+Model scope: A field-selection model includes restricted candidates. No object is mutated and no role is granted.
+7. Input validation [PASS]
+Baseline: Paper model observed {"collapsed_fields": 1, "incoming_fields": 2}
+Protected: Mapped protected assertions pass. Duplicate fields, duplicate query values and malformed token requests return the asserted errors.
+Model scope: Two harmless values collapse to one under generic parsing. No real request in the model.
+8. Security misconfiguration [PASS]
+Baseline: Local HTTP mode: HTTP 200, Secure cookie=False, HSTS=False.
+Protected: HTTPS-proxy mode: Secure cookie=True, HSTS=True. This tests generated headers over loopback only.
+9. Password storage and hashing [PASS]
+Baseline: The synthetic in-memory record exposed the original marker.
+Protected: Registration stored a verifiable Argon2id hash without the marker.
+10. Brute-force login protection [PASS]
+Baseline: Paper model observed {"queued_past_limit": 1, "remaining_slots": 0}
+Protected: Mapped protected assertions pass. At the source quota the route returns 429 without a verifier call. The concurrent credential budget is also enforced.
+Model scope: A paper work queue with no budget check. No credentials, guessing, or login requests in the model.
+11. Account enumeration resistance [PASS]
+Baseline: Paper model observed {"distinct_public_outcomes": 2}
+Protected: Mapped protected assertions pass. Same 200 bodies for valid taken/new fixtures, one hash each and one confirmation. Unknown login verifies a dummy hash.
+Model scope: Fictional output labels distinguish record presence. No account lookups or discovery in the model.
+12. Session fixation and management [PASS]
+Baseline: Paper model observed {"context_changed": true, "label_reused": true}
+Protected: Mapped protected assertions pass. Both prior session rows are removed during rotation. Signed-out account access returns 401.
+Model scope: An inert record reuses its label across a context change. No session token is set or reused.
+13. Session expiration and invalidation [PASS]
+Baseline: Paper model observed {"past_deadline": true, "record_present": true}
+Protected: Mapped protected assertions pass. Expired authenticated fixture receives 401 and a fresh anonymous session without changing account state.
+Model scope: A paper lookup still returns a record after its deadline. No expired credential is issued.
+14. MFA and TOTP replay [PASS]
+Baseline: Paper model observed {"already_claimed": true, "eligible_by_time": true}
+Protected: Mapped protected assertions pass. Published time vectors agree. A previously used verification code returns 401.
+Model scope: A timing-only paper rule admits a consumed slot. No TOTP secret, factor code or login request.
+15. MFA lockout [PASS]
+Baseline: Paper model observed {"active_lock": true, "recent_events": 0}
+Protected: Mapped protected assertions pass. Five invalid factors return 401 and the next attempt returns 429 after older attempt data expires.
+Model scope: A fictional history window empties while its independent lock remains active. No authentication requests or lock evasion.
+16. Recovery code reuse [PASS]
+Baseline: Paper model observed {"eligible_by_current_unused_set": 1, "eligible_by_issuance": 3}
+Protected: Mapped protected assertions pass. Reused and replaced codes are rejected. Another unused fixture code still works.
+Model scope: Paper issuance records include consumed and retired entries. No recovery token is generated.
+17. WebAuthn challenge replay [PASS]
+Baseline: Paper model observed {"distinct_items": 1, "pending_observations": 2}
+Protected: Mapped protected assertions pass. The concurrent assertion test completes exactly one valid session per round. Wrong purpose or challenge rejects.
+Model scope: Two inert views of the same item illustrate why observation is separate from an atomic claim. No WebAuthn challenge or signed response is created.
+18. WebAuthn Origin and RP ID verification [PASS]
+Baseline: Paper model observed {"exact_matches": 0, "fields_present": 2}
+Protected: Mapped protected assertions pass. Valid local origin/RP pass. Wrong loopback origin port and wrong RP name each fail an independent check.
+Model scope: Opaque labels distinguish presence from exact identity. No WebAuthn data is produced.
+19. DAC [PASS]
+Baseline: Incomplete paper criteria (matching role) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+20. MAC [PASS]
+Baseline: Incomplete paper criteria (sender meets label) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+21. RBAC [PASS]
+Baseline: Incomplete paper criteria (manager approval role) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+22. ABAC [PASS]
+Baseline: Incomplete paper criteria (department matches, hour in range) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+23. PBAC [PASS]
+Baseline: Incomplete paper criteria (action is in the exercise action list) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+24. ReBAC [PASS]
+Baseline: Incomplete paper criteria (folder has a team viewer) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+25. Deny-overrides and fail-closed decisions [PASS]
+Baseline: Incomplete paper criteria (at least one grant in the conflicting set, no objection in the abstention set) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+26. SAML missing or invalid XML signature [PASS]
+Baseline: Paper model observed {"changed_document_error": "InvalidSignature", "signature_field_present": true}
+Protected: Mapped protected assertions pass. Missing signature, a wrong signing key and an expired pinned certificate are rejected.
+Model scope: A detached Ed25519 check uses harmless text and an ephemeral key. The model proves content binding and does not construct XML signatures, assertions or credentials.
+27. SAML trust and issuer mismatch [PASS]
+Baseline: Paper model observed {"in_trust_set": false, "present": true}
+Protected: Mapped protected assertions pass. A signed fixture with the wrong issuer is rejected by the configured trust profile.
+Model scope: Issuer allowlist membership on paper labels. No assertion, signature or trust material is created.
+28. SAML audience, recipient and destination [PASS]
+Baseline: Paper model observed {"fields_present": 3, "matching_labels": 0}
+Protected: Mapped protected assertions pass. Locally signed fixtures with mismatching audience, recipient or destination are rejected.
+Model scope: Routing-label presence is distinct from the configured target. No federated message is constructed.
+29. SAML expired assertion [PASS]
+Baseline: Paper model observed {"active_at_observation": false, "ordered_window": true}
+Protected: Mapped protected assertions pass. Expired assertions and invalid or expired session-end fields reject.
+Model scope: Abstract validity bounds illustrate expiry independent of time syntax. No assertion is constructed.
+30. SAML InResponseTo mismatch [PASS]
+Baseline: Paper model observed {"bound_to_pending": false, "reference_present": true}
+Protected: Mapped protected assertions pass. Mismatched signed correlation is rejected; a callback without the browser marker returns 403.
+Model scope: Opaque transaction labels demonstrate exact correlation. No callback or assertion is produced.
+31. SAML response replay [PASS]
+Baseline: Paper model observed {"eligible_by_correlation": true, "flow_already_completed": true}
+Protected: Mapped protected assertions pass. Concurrent submissions return 303 and 403; exactly one authenticated session exists.
+Model scope: A paper delivery record remains correlated after completion. No callback, XML or session creation.
+32. Unauthorized SAML Admin mapping [PASS]
+Baseline: Paper model observed {"external_claim_present": true, "local_admin": false}
+Protected: Mapped protected assertions pass. Administrator and duplicate links fail. Admin and unconfirmed users cannot complete SAML login.
+Model scope: A paper identity record shows a provider label with no local elevation. No account is linked.
+33. SAML XML assertion selection [PASS]
+Baseline: Paper model observed {"first_label": "tea", "matching_labels": 2}
+Protected: Mapped protected assertions pass. The strict parser rejects a disallowed DOCTYPE and an envelope with an additional assertion. This is structural evidence.
+Model scope: A harmless XML label selector silently chooses one of two matches. This models cardinality only. No SAML document, entity resolution, or signature wrapping runs.
+34. Price tampering [PASS]
+Baseline: Paper model observed {"catalog_total": 2499, "quoted_total": 100}
+Protected: Mapped protected assertions pass. Treated the cart as a one-item DB-priced order, total 2499 cents.
+Model scope: A fictional invoice calculated from a quote understates the catalog total. No checkout request.
+35. Invalid cart quantity [PASS]
+Baseline: Unbounded in-memory integer conversion returned 101.
+Protected: The cart rejected the quantity. Stored quantity: 1 to 1.
+36. Coupon reuse [PASS]
+Baseline: Paper model observed {"already_used": true, "found_by_catalog_only": true}
+Protected: Mapped protected assertions pass. A valid one-time coupon works once. The second redemption returns 400.
+Model scope: A paper offer remains in the catalog after use. No new redemption takes place.
+37. Discount manipulation [PASS]
+Baseline: Unchecked arithmetic applied 91% to 2500 cents and produced a 2275-cent discount.
+Protected: The administration form rejected the percentage. Coupon count: 0 to 0.
+38. Unauthorized order access [PASS]
+Baseline: Paper model observed {"global_total": 3, "viewer_total": 1}
+Protected: Mapped protected assertions pass. Customer history includes only its own receipt. Another customer’s receipt returns 404.
+Model scope: An aggregate history list has a broader count than the viewer-owned list; no records are disclosed.
+39. Checkout replay and double charging [PASS]
+Baseline: Paper model observed {"distinct_sales": 1, "responses": 2}
+Protected: Mapped protected assertions pass. Matching responses are returned on retry. One paid order is stored and stock falls once.
+Model scope: Paper receipt counting distinguishes response count from committed sale identity. No checkout replay is generated.
+40. Double charging [PASS]
+Baseline: Paper model observed {"cart_scope_count": 1, "request_scope_count": 2}
+Protected: Mapped protected assertions pass. Two requests using distinct keys produce one paid order, one debit and one stock reduction.
+Model scope: A ledger keyed by request labels counts two candidates for one fictional cart. No charging or retry.
+41. Insufficient store credit [PASS]
+Baseline: Unchecked in-memory subtraction returned -2499 cents.
+Protected: Checkout left balance 0 cents and 0 orders. Stock stayed 40.
+42. Concurrent checkout and race conditions [PASS]
+Baseline: The paper state after changing just one field was (1, 'open').
+Protected: Separate reader saw (2, 'open') before commit and (1, 'closed') after commit. A competing writer received SQLITE_BUSY until commit.
+Model scope: A paper partial update is compared with the real transaction helper on a disposable table. Named checkout tests separately validate concurrent application behavior.
+43. Stock integrity under concurrent buyers [PASS]
+Baseline: Paper model observed {"available_units": 1, "independently_eligible": 2}
+Protected: Mapped protected assertions pass. Three independent last-unit races each yield one success, one HTTP 400, zero remaining stock and exactly one debit.
+Model scope: A static capacity calculation overstates one available unit. The model runs no concurrency or writes.
+44. Semgrep SQL f-string rule [PASS]
+Baseline: Semgrep reported 2 findings on the inert static control.
+Protected: 9 Python files; 0 findings; rule controls exit 0.
+45. Bandit Python checks [PASS]
+Baseline: Bandit reported 2 findings on the inert static control.
+Protected: 9 Python files; 0 findings.
+46. HTTP response headers and ZAP baseline [PASS]
+Baseline: Offline header record had 0/6 selected headers.
+Protected: Protected GET /login returned 6/6 selected headers.

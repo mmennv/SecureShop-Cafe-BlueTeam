@@ -76,3 +76,22 @@ python scripts/record_secure_evidence.py
 ```
 
 See the [83-test report](evidence/completion/secure-suite.txt), [per-topic coverage matrix](docs/SECURITY_COVERAGE.md), and [handoff for live and human-only checks](docs/EXTERNAL_VERIFICATION_HANDOFF.md). Historical naive/secure outcomes are identified by revision and remain separate from the current release's observed protected-side results.
+
+### Produce topic-indexed security evidence
+
+From the project directory with the virtual environment activated and optional SAML dependencies installed, supply the scanner output directory:
+
+```sh
+python -m pip install -r requirements-saml.txt
+python scripts/record_topic_evidence.py \
+  --scan-dir evidence/final-quality-gate \
+  --output-dir evidence/reproduced-topics
+```
+
+This command reruns the protected-app tests on loopback and checks the archived scanner input hashes against the local source. It writes test statuses, captured HTTP observations and the paired evidence status. Use the scanner commands below to refresh the reports after source changes.
+
+### Final Blue Team quality gate
+
+Use the [macOS scanner and evidence commands](docs/BLUE_TEAM_FINAL_QUALITY_GATE.md#macos-reproduction). The strict runner imports current hashed scanner inputs and writes JSON, the protected results, the 46-topic coverage table and paired status, then returns exit 2 when paired evidence is incomplete. Run `python -m tests.naive_secure_evidence.run_all` to execute the tests and static controls. The latest run passed 136/136 tests and 46/46 indexed secure checks. All 46 scoped pairs passed. [Acceptance report](docs/FINAL_PAIRED_EVIDENCE_REPORT.md)
+
+The strict paired gate passed with exit 0. The release is `SecureShop-Cafe-BlueTeam-FINAL-VERIFIED.zip`. Scope and limitations for the educational models are in the [paired report](docs/FINAL_PAIRED_EVIDENCE_REPORT.md). Independent Red Team work is outside this Blue Team assessment and did not affect that gate.

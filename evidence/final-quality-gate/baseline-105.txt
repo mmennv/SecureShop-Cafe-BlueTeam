@@ -1,0 +1,170 @@
+SecureShop protected-suite observations
+Command: python -m unittest discover -s tests -v
+Process exit: 0
+
+naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_cart_quantity_is_bounded ... ok
+naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_checkout_preserves_balance_when_credit_is_insufficient ... ok
+naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_discount_above_supported_range_does_not_create_coupon ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_abac_requires_active_duty ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_combiner_rejects_conflicts_and_abstentions ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_dac_requires_ownership_or_a_grant ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_mac_checks_both_sharing_clearances ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_pbac_applies_the_central_management_policy ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_rbac_separates_approval_from_authorship ... ok
+naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_rebac_requires_the_membership_edge ... ok
+naive_secure_evidence.test_transport_comparison.TransportComparisonTests.test_https_mode_marks_cookie_secure_and_emits_hsts ... ok
+test_app.BlueTeamWebTests.test_concurrent_login_attempts_are_reserved_before_hash ... ok
+test_app.BlueTeamWebTests.test_concurrent_passkey_assertion_replay_allows_at_most_one_login ... ok
+test_app.BlueTeamWebTests.test_login_with_partial_typing_enrollment ... ok
+test_app.BlueTeamWebTests.test_optional_enforced_passkey_login_cannot_bypass_gate ... ok
+test_app.BlueTeamWebTests.test_passkey_register_and_assertion_over_http ... ok
+test_app.BlueTeamWebTests.test_passkey_setup_requires_authenticated_session_and_password ... ok
+test_app.BlueTeamWebTests.test_passkey_signature_and_location_time_policy_denials_over_http ... ok
+test_app.BlueTeamWebTests.test_security_js_served_and_csp_allows_own_script ... ok
+test_app.BlueTeamWebTests.test_security_page_protected_and_behaviour_five_enrollments ... ok
+test_app.SecureShopTests.test_argon2id_password_storage ... ok
+test_app.SecureShopTests.test_audit_log_only_visible_to_admin ... ok
+test_app.SecureShopTests.test_audit_records_login_and_denied_admin_without_secrets ... ok
+test_app.SecureShopTests.test_audit_rejects_unrecognized_event ... ok
+test_app.SecureShopTests.test_cafe_catalog_and_category_filters ... ok
+test_app.SecureShopTests.test_checkout_bypass_blocked_and_no_side_effect ... ok
+test_app.SecureShopTests.test_checkout_replay_returns_same_order_no_second_debit ... ok
+test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity ... ok
+test_app.SecureShopTests.test_csrf_missing_blocks_writes ... ok
+test_app.SecureShopTests.test_exceptional_email_rejected_not_truncated ... ok
+test_app.SecureShopTests.test_idor_and_admin_denied ... ok
+test_app.SecureShopTests.test_login_cart_and_checkout ... ok
+test_app.SecureShopTests.test_mfa_binds_second_factor_to_authenticated_user ... ok
+test_app.SecureShopTests.test_mfa_enrollment_and_wrong_password ... ok
+test_app.SecureShopTests.test_mfa_lockout_survives_rolling_window_reset ... ok
+test_app.SecureShopTests.test_newsletter_never_displays_coupon_to_submitter ... ok
+test_app.SecureShopTests.test_price_is_always_from_database ... ok
+test_app.SecureShopTests.test_recovery_code_single_use_login ... ok
+test_app.SecureShopTests.test_recovery_regeneration_replaces_old_set ... ok
+test_app.SecureShopTests.test_registration_and_confirmation_required ... ok
+test_app.SecureShopTests.test_registration_ip_budget ... ok
+test_app.SecureShopTests.test_registration_response_does_not_reveal_existing_email ... ok
+test_app.SecureShopTests.test_send_mail_dev_outbox_without_smtp ... ok
+test_app.SecureShopTests.test_send_mail_uses_smtp_when_configured ... ok
+test_app.SecureShopTests.test_sql_query_input_does_not_expand_search ... ok
+test_app.SecureShopTests.test_unknown_email_login_still_runs_argon2 ... ok
+test_app.SecureShopTests.test_unverified_registration_does_not_reserve_email ... ok
+test_app.SecureShopTests.test_xss_escaped_and_no_html_injection ... ok
+test_authorization.AuthorizationTests.test_fail_closed_and_deny_overrides ... ok
+test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models ... ok
+test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate ... ok
+test_blue_security.BehavioralTests.test_five_samples_then_anomaly ... ok
+test_blue_security.BehavioralTests.test_invalid_timings_are_not_trusted ... ok
+test_blue_security.BehavioralTests.test_requires_five_samples ... ok
+test_blue_security.GeoTimeTests.test_distance_policy_boundary_near_50_km ... ok
+test_blue_security.GeoTimeTests.test_haversine ... ok
+test_blue_security.GeoTimeTests.test_hour_window_boundaries ... ok
+test_blue_security.GeoTimeTests.test_location_time_policy ... ok
+test_blue_security.WebAuthnTests.test_assertion_flags_and_extension_structure ... ok
+test_blue_security.WebAuthnTests.test_cbor_rejects_unsupported_encoding ... ok
+test_blue_security.WebAuthnTests.test_challenge_replay_and_wrong_operation ... ok
+test_blue_security.WebAuthnTests.test_exact_origin_port_and_rp_id_are_independent_checks ... ok
+test_blue_security.WebAuthnTests.test_none_attestation_requires_empty_statement ... ok
+test_blue_security.WebAuthnTests.test_registration_none_attestation_and_real_es256_assertion ... ok
+test_blue_security.WebAuthnTests.test_rp_id_and_uv_required ... ok
+test_completion_evidence.CompletionHttpTests.test_passkey_listing_is_account_scoped_and_expired_challenge_is_rejected ... ok
+test_completion_evidence.CompletionHttpTests.test_saml_operator_can_link_and_unlink_without_locking_during_prompt ... ok
+test_completion_evidence.CompletionHttpTests.test_saml_operator_rejects_admin_and_duplicate_link ... ok
+test_completion_evidence.CompletionHttpTests.test_shared_source_login_budget_blocks_before_password_verification ... ok
+test_completion_evidence.CompletionHttpTests.test_taken_and_new_registration_each_perform_password_hash ... ok
+test_completion_evidence.CompletionHttpTests.test_two_tabs_cannot_use_different_keys_to_charge_the_same_cart_twice ... ok
+test_completion_evidence.TotpReferenceTests.test_sha1_vectors_and_time_window ... ok
+test_control_comparisons.ControlComparisonTests.test_login_response_header_baseline ... ok
+test_control_comparisons.ControlComparisonTests.test_registration_password_storage ... ok
+test_migrations.MigrationTests.test_additive_upgrade_keeps_legacy_credit_session_order_and_recovery ... ok
+test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants ... ok
+test_release_flows.ReleaseFlowTests.test_admin_can_maintain_products_coupons_and_customers ... ok
+test_release_flows.ReleaseFlowTests.test_anonymous_catalogue_starts_session_without_redirect ... ok
+test_release_flows.ReleaseFlowTests.test_browser_passkey_parser_exhaustion_is_rejected_with_http_response ... ok
+test_release_flows.ReleaseFlowTests.test_cart_update_remove_and_credit_decline_is_atomic ... ok
+test_release_flows.ReleaseFlowTests.test_catalogue_category_and_search_render_as_data ... ok
+test_release_flows.ReleaseFlowTests.test_headers_and_malformed_fields ... ok
+test_release_flows.ReleaseFlowTests.test_invalid_and_unknown_resource_id_paths_return_not_found ... ok
+test_release_flows.ReleaseFlowTests.test_newsletter_issues_one_recipient_coupon_on_concurrent_signups ... ok
+test_release_flows.ReleaseFlowTests.test_session_rotation_removes_prior_sessions_on_login_and_logout ... ok
+test_release_flows.ReleaseFlowTests.test_simultaneous_checkout_retries_return_one_receipt_and_charge_once ... ok
+test_saml.SamlTests.test_acs_profile_rejects_extra_assertion_and_doctype ... ok
+test_saml.SamlTests.test_browser_state_is_required ... ok
+test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints ... ok
+test_saml.SamlTests.test_disabled_routes_and_login_option ... ok
+test_saml.SamlTests.test_existing_mfa_and_safe_local_mapping ... ok
+test_saml.SamlTests.test_https_configuration_requires_secure_cookie_and_idp_transport ... ok
+test_saml.SamlTests.test_local_admin_and_unconfirmed_customer_cannot_use_saml ... ok
+test_saml.SamlTests.test_metadata_sp_initiation_callback_local_role_replay_and_logout ... ok
+test_saml.SamlTests.test_same_signed_callback_retried_concurrently_creates_one_session ... ok
+test_saml.SamlTests.test_signed_authentication_statement_requires_context_and_valid_session_end ... ok
+test_saml.SamlTests.test_signed_response_with_expired_pinned_certificate_is_rejected ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_admin_coupon_form_rejects_discounts_outside_supported_range ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_concurrent_customers_cannot_both_buy_the_last_unit ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_expired_customer_session_cannot_read_account ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_profile_write_without_csrf_leaves_profile_unchanged ... ok
+test_topic_http_evidence.TopicHttpEvidenceTests.test_quantity_outside_limit_preserves_the_existing_cart_line ... ok
+
+Passkey: account credential listing HTTP 200 with one matching key; expired registration challenge HTTP 403.
+SAML operator CLI: the prompt allowed another SQLite writer; link and unlink verified.
+SAML operator CLI: duplicate and administrator denied; one approved binding remains.
+Shared source login quota: HTTP 429, zero password verifier calls.
+Registration: two HTTP 200 responses with identical bodies, two password hashes, one verification delivery.
+Checkout with distinct request keys: HTTP 200 then 400; 1 order, 2499 cents, one item deducted.
+TOTP: six RFC 6238 SHA-1 vectors and acceptance-window checks passed.
+Injected JSON parser failure: registration HTTP 400, assertion HTTP 403. Existing account session still active.
+Catalogue category coffee and literal 'Café & "milk" <cream>': HTTP 200, escaped text and fixed link. Unknown category: HTTP 200, all-categories fallback.
+Out-of-range and extra-segment resource URLs: [('/product/0', 404), ('/product/1000000001', 404), ('/product/archive/1', 404), ('/order/0', 404), ('/order/1000000001', 404), ('/order/archive/1', 404)].
+Session lifecycle: cookie rotated twice, both prior rows removed, account after logout HTTP 401.
+Simultaneous checkout retry: receipt statuses [200, 200], orders 1, total cents 2499, stock delta -1.
+SAML fixture callback retry: HTTP [303, 403], authenticated session rows 1
+
+Recorded comparisons
+8. Security misconfiguration [PASS]
+Baseline: Local HTTP mode: HTTP 200, Secure cookie=False, HSTS=False.
+Protected: HTTPS-proxy mode: Secure cookie=True, HSTS=True. This tests generated headers over loopback only.
+9. Password storage and hashing [PASS]
+Baseline: The synthetic in-memory record exposed the original marker.
+Protected: Registration stored a verifiable Argon2id hash without the marker.
+19. DAC [PASS]
+Baseline: Incomplete paper criteria (matching role) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+20. MAC [PASS]
+Baseline: Incomplete paper criteria (sender meets label) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+21. RBAC [PASS]
+Baseline: Incomplete paper criteria (manager approval role) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+22. ABAC [PASS]
+Baseline: Incomplete paper criteria (department matches, hour in range) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+23. PBAC [PASS]
+Baseline: Incomplete paper criteria (action is in the exercise action list) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+24. ReBAC [PASS]
+Baseline: Incomplete paper criteria (folder has a team viewer) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+25. Deny-overrides and fail-closed decisions [PASS]
+Baseline: Incomplete paper criteria (at least one grant in the conflicting set, no objection in the abstention set) evaluated to True.
+Protected: The actual Lab 7 policy returned DENY on the synthetic record.
+35. Invalid cart quantity [PASS]
+Baseline: Unbounded in-memory integer conversion returned 101.
+Protected: The cart rejected the quantity. Stored quantity: 1 to 1.
+37. Discount manipulation [PASS]
+Baseline: Unchecked arithmetic applied 91% to 2500 cents and produced a 2275-cent discount.
+Protected: The administration form rejected the percentage. Coupon count: 0 to 0.
+41. Insufficient store credit [PASS]
+Baseline: Unchecked in-memory subtraction returned -2499 cents.
+Protected: Checkout left balance 0 cents and 0 orders. Stock stayed 40.
+44. Semgrep SQL f-string rule [PASS]
+Baseline: Semgrep reported 2 findings on the inert static control.
+Protected: 9 Python files; 0 findings; rule controls exit 0.
+45. Bandit Python checks [PASS]
+Baseline: Bandit reported 2 findings on the inert static control.
+Protected: 9 Python files; 0 findings.
+46. HTTP response headers and ZAP baseline [PASS]
+Baseline: Offline header record had 0/6 selected headers.
+Protected: Protected GET /login returned 6/6 selected headers.

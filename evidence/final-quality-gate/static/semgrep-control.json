@@ -1,0 +1,28 @@
+{
+    "config_missing_tests": [],
+    "config_missing_fixtests": [],
+    "config_with_errors": [],
+    "results": {
+        "rules/fstring-sql.yml": {
+            "checks": {
+                "secureshop-python-fstring-sql": {
+                    "passed": true,
+                    "matches": {
+                        "tests/scan_fixtures/fstring-sql.py": {
+                            "expected_lines": [
+                                12,
+                                17
+                            ],
+                            "reported_lines": [
+                                12,
+                                17
+                            ]
+                        }
+                    },
+                    "errors": []
+                }
+            }
+        }
+    },
+    "fixtest_results": {}
+}

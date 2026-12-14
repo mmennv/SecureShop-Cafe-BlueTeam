@@ -1,0 +1,5 @@
+Using the Automation Framework
+WARN-NEW: User Controllable HTML Element Attribute (Potential XSS) [10031] x 1
+WARN-NEW: Authentication Request Identified [10111] x 1
+WARN-NEW: Session Management Response Identified [10112] x 3
+FAIL-NEW: 0	FAIL-INPROG: 0	WARN-NEW: 3	WARN-INPROG: 0	INFO: 0	IGNORE: 0	PASS: 59

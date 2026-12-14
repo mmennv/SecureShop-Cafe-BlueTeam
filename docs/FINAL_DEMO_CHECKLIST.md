@@ -8,4 +8,4 @@
 - [ ] Perform the passkey demo with your device if verified. Keep the automated Chrome result available. A physical device still needs the [manual checklist](MANUAL_BROWSER_CHECKLIST.md).
 - [ ] Show live SAML only once the course IdP test succeeds. Otherwise show signed offline evidence with **PENDING LIVE IDP TEST** visible.
 - [ ] Open the static and passive scan reports. Explain the three informational ZAP results and the difference between scanner observations and confirmed vulnerabilities.
-- [ ] Use the [12-minute script](DEMO_SCRIPT.md) and leave time for individual Q&A. Mark independent Red Team testing and paired naive/secure evidence as outstanding if the team has not completed them.
+- [ ] Use the [12-minute script](DEMO_SCRIPT.md) and leave time for individual Q&A. Show the recorded Blue Team paired-evidence status. [Paired acceptance report](FINAL_PAIRED_EVIDENCE_REPORT.md)

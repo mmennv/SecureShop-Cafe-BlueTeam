@@ -41,3 +41,18 @@ Superseded Arabic quick-start and historical evidence instructions remain in the
 - `tests/test_completion_evidence.py` adds seven targeted regressions. `tests/test_app.py` uses deterministic invalid MFA input in the existing lockout test. `scripts/record_secure_evidence.py` records unittest statuses without outbox or cookie logs.
 - `docs/SECURITY_COVERAGE.md` adds per-topic test methods, findings and paired status. `scripts/build_design_report.py` renders the traceability table in the design PDF. `docs/EXTERNAL_VERIFICATION_HANDOFF.md` assigns open checks.
 - `evidence/completion/` includes the independent baseline, full results, latest Chrome run, scanner output and sanitized historical outcome inventory.
+
+## Topic evidence revision
+
+- `scripts/record_topic_evidence.py` and `tests/security_topic_catalog.json` match the 35 requested items to actual named suite cases and export a topic index, gap report and sanitized HTTP observations.
+- `tests/test_topic_http_evidence.py` adds six protected-route state checks. `tests/test_app.py` and `tests/test_saml.py` annotate selected existing assertions with sanitized structured observations.
+- `docs/SECURITY_EVIDENCE_RELEASE.md` summarizes this version. The coverage, attack evidence, test report, requirement map and Lab 9 report link to `evidence/topic-verification/`.
+- The application, schema, styling and deployment defaults are unchanged.
+
+## Final Blue Team quality-gate follow-up
+
+- `scripts/record_topic_evidence.py` now verifies the latest scanner artifacts and returns a nonzero status when required paired evidence is absent. The catalogue maps all 46 requested topics.
+- `scripts/scan_static.sh` and `scripts/scan_zap_baseline.sh` record hashes for their source inputs.
+- The protected tests add session-expiry, exact WebAuthn origin and RP-ID, and last-unit concurrency checks.
+- `tests/test_control_comparisons.py` measures offline baseline records and the real protected registration and login response.
+- `evidence/final-quality-gate/` contains the 89-case baseline, 94-case suite and two executed offline baseline comparisons, scanner and browser outputs, and genuine failed gate status. Application code and schema were preserved.

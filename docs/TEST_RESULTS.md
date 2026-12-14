@@ -56,3 +56,31 @@ The supplied ZIP was unpacked into a new directory, its 94 project files matched
 | Chrome 158 with virtual CTAP2 and 390px viewport | `node tests/browser_smoke.cjs` with `APP_PYTHON` set to the new environment | 6 | 0 / 0 / 0 | Browser smoke cases passed |
 
 Added evidence covers the independent RFC 6238 TOTP vectors, source-wide login quota, equal registration hash work, account-scoped passkey listing and enrollment expiry, distinct checkout keys, and SAML operator linking, unlinking and the writer-lock boundary. [Baseline](../evidence/completion/baseline.txt) · [Full secure-side evidence](../evidence/completion/secure-suite.txt) · [Browser](../evidence/completion/browser.txt)
+
+## Topic evidence revision
+
+| Run | Command | Pass | Fail / Error / Skip |
+|---|---|---:|---|
+| Independent Completion ZIP in a fresh venv | `python scripts/record_secure_evidence.py` | 83 | 0 / 0 / 0 |
+| Additional protected-route HTTP checks | `python -m unittest discover -s tests -p test_topic_http_evidence.py -v` | 6 | 0 / 0 / 0 |
+| Expanded suite plus topic evidence | `python scripts/record_topic_evidence.py --output-dir evidence/reproduced-topics` | 89 | 0 / 0 / 0 |
+
+The new cases cover profile CSRF no-op, privilege fields on the profile and staff rejection, owner-only order history, invalid discount boundaries, insufficient credit without a cart, order, inventory or coupon side effect, and invalid quantity with stored-cart preservation. The structured summary also captures HTTP outcomes of selected unchanged regression cases. [Fresh baseline log](../evidence/topic-verification/baseline.txt) · [Full sanitized case log](../evidence/topic-verification/secure-tests.txt) · [HTTP observations and methods](../evidence/topic-verification/summary.md)
+
+## Paired evidence verification
+
+| Run | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Prior archive replay | 94 | 0 | 0 |
+| Prior development branch replay at `47cb00d` | 105 | 0 | 0 |
+| Full current unittest suite (16.450 s) | 136 | 0 | 0 |
+| Protected security topics | 46 | 0 | 0 |
+| Paired comparisons | 46 | 0 | 0 |
+
+```sh
+python -m tests.naive_secure_evidence.run_all --output-dir evidence/reproduced-pairs
+```
+
+All 105 baseline case names recur in the passing current output. The command reran both static scanners and verified the archived passive ZAP report's source hashes. The strict paired gate returned exit 0.
+
+[Baseline cases](../evidence/final-quality-gate/baseline-105.txt) · [Current test output](../evidence/final-quality-gate/secure-tests.txt) · [Paired results](FINAL_PAIRED_EVIDENCE_REPORT.md)

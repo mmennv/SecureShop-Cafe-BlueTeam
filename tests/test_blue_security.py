@@ -121,6 +121,17 @@ class WebAuthnTests(unittest.TestCase):
         with self.assertRaises(ValueError):parse_authenticator_data(auth,self.rp_id)
         with self.assertRaises(ValueError):parse_authenticator_data(auth,'wrong.example')
 
+    def test_exact_origin_port_and_rp_id_are_independent_checks(self):
+        auth = self.rp_hash + bytes([0x05]) + struct.pack('>I', 1)
+        self.assertEqual(parse_authenticator_data(auth, self.rp_id), 1)
+        with self.assertRaises(ValueError):
+            parse_authenticator_data(auth, 'other.example.test')
+        data = b64u(self.client('webauthn.get'))
+        self.assertEqual(client_data(data, self.challenge, self.origin, 'webauthn.get'),
+                         self.client('webauthn.get'))
+        with self.assertRaises(ValueError):
+            client_data(data, self.challenge, 'http://localhost:8001', 'webauthn.get')
+
     def test_challenge_replay_and_wrong_operation(self):
         with self.assertRaises(ValueError):
             client_data(b64u(self.client('webauthn.get')),b64u(b'other'),'http://localhost:8000','webauthn.get')

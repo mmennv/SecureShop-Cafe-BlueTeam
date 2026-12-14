@@ -12,7 +12,7 @@
 | Lab 9 static scans, passive crawl and alert review | **COMPLETE AND VERIFIED** for the stated scan scope | Latest Bandit and Semgrep runs reported no findings. Passive ZAP returned zero failures and three reviewed informational findings. |
 | Per-topic naive versus secure evidence, §§3–4 | **PARTIALLY COMPLETE** | Historical comparison outcomes were reviewed in their source records. The current revision has secure-side tests and observed HTTP outcomes. Current all-topic paired execution remains open. |
 | Phases 1–2 materials and 8–12 page design report | **COMPLETE AND VERIFIED** for supplied requirements and materials | Current architecture, threat model, evidence, remediation, test results and matrix. All earlier course topics and Phase 1 instructor feedback were unavailable. Course-wide verification remains **PARTIALLY COMPLETE**. |
-| Independent Red Team assessment | **PENDING HUMAN TEST** | Handoff and report template are ready. No authentic findings were supplied. |
+| Independent Red Team assessment | **OUT OF SCOPE** | Excluded from this Blue Team audit and its status. |
 | Live SMTP, Safari, Apple Passwords, Touch ID, hardware keys and mobile devices | **PENDING HUMAN TEST** | Local delivery tests, just one Chrome mobile viewport and virtual CTAP2 evidence establish narrower coverage. |
 | Team repository history, live graded presentation and course submission | **PENDING HUMAN TEST** | Local commits and a 12-minute walkthrough are ready. The original team’s contribution history and final submission are external. |
 

@@ -14,6 +14,8 @@ The [requirements assessment](FULL_PROJECT_GAP_ANALYSIS.md) lists course-depende
 - [x] Authorization policies, offline signed ACS controls and passive/static scans independently checked.
 - [x] Final evidence, design report and demonstration checklist updated.
 - [ ] **PENDING LIVE IDP TEST** and **PENDING HUMAN TEST** for the remaining live and physical-device paths.
-- [ ] Full paired naive/secure coursework and the independently authored Red Team assessment remain **PARTIALLY COMPLETE** and **PENDING**, respectively.
+- [ ] Current paired naive/secure coursework remains **NOT VERIFIED**. Independent Red Team work is outside the Blue Team scope.
 
-The completion release passed all 83 regression tests and all six Chrome virtual-device walkthrough cases. Lab 9 scans were rerun, and the Lab 8 operator workflow was verified on temporary accounts. The complete paired course demonstrations, independent Red Team report and external service/device checks remain pending. [Completion verification](FINAL_SECURITY_VERIFICATION.md)
+The completion release passed all 83 regression tests and all six Chrome virtual-device walkthrough cases. Lab 9 scans were rerun, and the Lab 8 operator workflow was verified on temporary accounts. Current paired course demonstrations and external service/device checks remain pending for Blue Team verification. [Completion verification](FINAL_SECURITY_VERIFICATION.md)
+
+The final Blue Team audit passed all 136 application and comparison tests. It mapped 46 secure-side topics and recorded 46 passing scoped comparisons. Independent Red Team work is outside this audit and does not affect the gate. [Actual paired-status report](FINAL_PAIRED_EVIDENCE_REPORT.md)

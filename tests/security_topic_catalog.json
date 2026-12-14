@@ -1,0 +1,973 @@
+[
+  {
+    "id": 1,
+    "pair_case": "naive_secure_evidence.test_sqlite_models.SQLiteControlModels.test_bound_sql_value_stays_text_instead_of_evaluating",
+    "topic": "SQL injection",
+    "endpoint": "GET / (catalogue search)",
+    "root_cause": "Input treated as SQL syntax",
+    "defense": "Bound query parameters and literal search matching",
+    "implementation": "app.py::route_get",
+    "asserted_result": "Search input remains literal and does not broaden results.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_sql_query_input_does_not_expand_search"
+      }
+    ],
+    "historical_cases": [
+      "sqli-search"
+    ],
+    "require_http_capture": true,
+    "request_number": 1
+  },
+  {
+    "id": 2,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_markup_becomes_an_element_when_treated_as_markup",
+    "topic": "Cross-site scripting",
+    "endpoint": "POST /account; GET / (catalogue)",
+    "root_cause": "Profile or search data allowed to form executable HTML or uncontrolled attributes",
+    "defense": "HTML encoding, fixed catalogue categories and a restrictive CSP",
+    "implementation": "app.py::escape, App.route_get, App.end_headers",
+    "asserted_result": "Markup-like profile text is encoded. The selected catalogue category stays within the allowlist.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_xss_escaped_and_no_html_injection"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_catalogue_category_and_search_render_as_data"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 2
+  },
+  {
+    "id": 3,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_session_presence_does_not_prove_form_intent",
+    "topic": "Cross-site request forgery",
+    "endpoint": "POST /account",
+    "root_cause": "Cookie presence alone accepted as write intent",
+    "defense": "Per-session token compared before protected writes",
+    "implementation": "app.py::App.parse_post",
+    "asserted_result": "Removing the form token produces 403 and leaves the stored profile unchanged.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_profile_write_without_csrf_leaves_profile_unchanged"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_csrf_missing_blocks_writes"
+      }
+    ],
+    "historical_cases": [
+      "csrf-profile"
+    ],
+    "require_http_capture": true,
+    "request_number": 3
+  },
+  {
+    "id": 4,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_identifier_lookup_omits_the_owner",
+    "topic": "Insecure direct object reference",
+    "endpoint": "GET /order/{id}",
+    "root_cause": "Order ID looked up outside its customer scope",
+    "defense": "Owner-filtered SQL and a separate ownership policy",
+    "implementation": "app.py::App.route_get; authorization.py::dac",
+    "asserted_result": "Other-customer receipt returns 404. Unrelated order IDs stay out of active history.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_idor_and_admin_denied"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner"
+      }
+    ],
+    "historical_cases": [
+      "idor-order"
+    ],
+    "require_http_capture": true,
+    "request_number": 4
+  },
+  {
+    "id": 5,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_authenticated_status_does_not_prove_staff_membership",
+    "topic": "Broken access control",
+    "endpoint": "GET /admin; POST /admin/authorization",
+    "root_cause": "Staff access decided only by navigation or an unverified role",
+    "defense": "Backend Admin and policy guards",
+    "implementation": "app.py::App.must_admin; authorization.py::policy_decision_point",
+    "asserted_result": "The customer receives 403 at staff routes. Allowed staff actions are audited.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants"
+      }
+    ],
+    "historical_cases": [
+      "admin-no-role"
+    ],
+    "require_http_capture": true,
+    "request_number": 5
+  },
+  {
+    "id": 6,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_generic_field_list_includes_restricted_properties",
+    "topic": "Privilege escalation",
+    "endpoint": "POST /account; GET /admin",
+    "root_cause": "Customer profile parameters allowed to mutate roles and balances",
+    "defense": "Account update writes the display name only. Admin endpoints check the local role.",
+    "implementation": "app.py::App.route_post, App.must_admin",
+    "asserted_result": "Display name updates. Customer role and existing balance persist. Admin remains 403.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_profile_change_cannot_update_role_or_balance"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 6
+  },
+  {
+    "id": 7,
+    "topic": "Security misconfiguration",
+    "pair_case": "naive_secure_evidence.test_transport_comparison.TransportComparisonTests.test_https_mode_marks_cookie_secure_and_emits_hsts",
+    "endpoint": "GET /login; static resources and errors",
+    "root_cause": "Response omissions or parser differences weaken browser protections",
+    "defense": "Shared security headers, constrained permissions and no-store response handling",
+    "implementation": "app.py::App.end_headers, App.parse_form",
+    "asserted_result": "Header and malformed-form assertions pass. Passive scan results are separate.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_headers_and_malformed_fields"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 8
+  },
+  {
+    "id": 8,
+    "topic": "Password storage and hashing",
+    "pair_case": "test_control_comparisons.ControlComparisonTests.test_registration_password_storage",
+    "endpoint": "POST /register; POST /login",
+    "root_cause": "Plaintext or fast digest retained instead of a password hash",
+    "defense": "Argon2id with per-record salts and dedicated password verifier",
+    "implementation": "auth_security.py::hash_password, verify_password",
+    "asserted_result": "Fixture database holds Argon2id data. Registration performs one password hash for either branch.",
+    "tests": [
+      {
+        "method": "Storage/unit",
+        "case": "test_app.SecureShopTests.test_argon2id_password_storage"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_completion_evidence.CompletionHttpTests.test_taken_and_new_registration_each_perform_password_hash"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 9
+  },
+  {
+    "id": 9,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_counting_work_without_a_budget_admits_an_extra_item",
+    "topic": "Brute-force login protection",
+    "endpoint": "POST /login",
+    "root_cause": "No source/identity budgets before expensive verification",
+    "defense": "Atomic IP and IP/identity reservations before the verifier",
+    "implementation": "app.py::reserve_attempt, ip_budget, App.route_post",
+    "asserted_result": "At the source quota the route returns 429 without a verifier call. The concurrent credential budget is also enforced.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_completion_evidence.CompletionHttpTests.test_shared_source_login_budget_blocks_before_password_verification"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_app.BlueTeamWebTests.test_concurrent_login_attempts_are_reserved_before_hash"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 10
+  },
+  {
+    "id": 10,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_relabeling_context_without_rotation_keeps_old_identity",
+    "topic": "Session fixation and management",
+    "endpoint": "POST /login; POST /logout; GET /account",
+    "root_cause": "Retained session token or permissive browser cookie behavior",
+    "defense": "Random hashed sessions, cookie flags, token rotation and invalidation",
+    "implementation": "app.py::App.get_session, App.rotate_session, App.session_cookie",
+    "asserted_result": "Both prior session rows are removed during rotation. Signed-out account access returns 401.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_session_rotation_removes_prior_sessions_on_login_and_logout"
+      }
+    ],
+    "historical_cases": [
+      "session-token"
+    ],
+    "require_http_capture": false,
+    "request_number": 12
+  },
+  {
+    "id": 11,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_current_step_may_already_be_consumed",
+    "topic": "MFA and TOTP replay",
+    "endpoint": "POST /mfa",
+    "root_cause": "Factor not tied to the pending identity or timestep",
+    "defense": "Pending local identity, monotonic timestep and atomic completion",
+    "implementation": "auth_security.py::totp_at; app.py::verify_mfa_code, App.route_post",
+    "asserted_result": "Published time vectors agree. A previously used verification code returns 401.",
+    "tests": [
+      {
+        "method": "Unit",
+        "case": "test_completion_evidence.TotpReferenceTests.test_sha1_vectors_and_time_window"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_mfa_binds_second_factor_to_authenticated_user"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 14
+  },
+  {
+    "id": 12,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_rolling_count_alone_has_no_persistent_lock_state",
+    "topic": "MFA lockout",
+    "endpoint": "POST /mfa",
+    "root_cause": "Failure state cleared before the lock expires",
+    "defense": "Persistent per-account throttle and transactionally enforced lock",
+    "implementation": "app.py::record_mfa_failure, mfa_lock_seconds, App.route_post",
+    "asserted_result": "Five invalid factors return 401 and the next attempt returns 429 after older attempt data expires.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_mfa_lockout_survives_rolling_window_reset"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 15
+  },
+  {
+    "id": 13,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_issued_record_is_not_proof_of_an_unused_current_record",
+    "topic": "Recovery code reuse",
+    "endpoint": "POST /mfa; POST /mfa/recovery",
+    "root_cause": "Reusable or unrevoked recovery code",
+    "defense": "Hashed codes consumed once and entire old code set revoked upon regeneration",
+    "implementation": "app.py::verify_mfa_code, issue_recovery_codes",
+    "asserted_result": "Reused and replaced codes are rejected. Another unused fixture code still works.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_recovery_code_single_use_login"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_recovery_regeneration_replaces_old_set"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 16
+  },
+  {
+    "id": 14,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_two_paper_snapshots_can_both_describe_one_pending_item",
+    "topic": "WebAuthn challenge replay",
+    "endpoint": "POST /passkey/auth/finish",
+    "root_cause": "Retained challenge or independent sessions created by a retry",
+    "defense": "Atomically claim the stored challenge once and verify the signed assertion",
+    "implementation": "app.py::App.claim_passkey_challenge; passkey_security.py::verify_assertion",
+    "asserted_result": "The concurrent assertion test completes exactly one valid session per round. Wrong purpose or challenge rejects.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.BlueTeamWebTests.test_concurrent_passkey_assertion_replay_allows_at_most_one_login"
+      },
+      {
+        "method": "Crypto unit",
+        "case": "test_blue_security.WebAuthnTests.test_challenge_replay_and_wrong_operation"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 17
+  },
+  {
+    "id": 15,
+    "topic": "DAC",
+    "pair_case": "naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_dac_requires_ownership_or_a_grant",
+    "endpoint": "GET /order/{id}; educational café records",
+    "root_cause": "Unscoped ownership and reader grants",
+    "defense": "Check the local owner or recorded read grant",
+    "implementation": "authorization.py::dac",
+    "asserted_result": "Owner receipt is permitted. A peer or staff user has no access solely because of their role.",
+    "tests": [
+      {
+        "method": "Policy unit",
+        "case": "test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 19
+  },
+  {
+    "id": 16,
+    "topic": "MAC",
+    "pair_case": "naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_mac_checks_both_sharing_clearances",
+    "endpoint": "Lab 7 restricted sharing and record writes",
+    "root_cause": "Grant given despite clearance or label",
+    "defense": "Required clearance and classification alignment checked regardless of a permissive DAC rule",
+    "implementation": "authorization.py::mac; authorization_demo.py::SCENARIOS",
+    "asserted_result": "Restricted external sharing and write-down are denied by MAC.",
+    "tests": [
+      {
+        "method": "Policy unit",
+        "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 20
+  },
+  {
+    "id": 17,
+    "topic": "RBAC",
+    "pair_case": "naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_rbac_separates_approval_from_authorship",
+    "endpoint": "Admin and Lab 7 approval",
+    "root_cause": "Any role can perform staff or conflicting work",
+    "defense": "Role permission inheritance and authorship separation",
+    "implementation": "authorization.py::permissions, rbac; app.py::App.must_admin",
+    "asserted_result": "Admin-only operations remain role-gated. Own approval is denied.",
+    "tests": [
+      {
+        "method": "Policy unit",
+        "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models"
+      },
+      {
+        "method": "Policy unit",
+        "case": "test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 21
+  },
+  {
+    "id": 18,
+    "topic": "ABAC",
+    "pair_case": "naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_abac_requires_active_duty",
+    "endpoint": "Lab 7 recipe read",
+    "root_cause": "Work-context attributes ignored",
+    "defense": "Check department and on-duty context",
+    "implementation": "authorization.py::abac",
+    "asserted_result": "An off-duty recipient with record access is denied.",
+    "tests": [
+      {
+        "method": "Policy unit",
+        "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 22
+  },
+  {
+    "id": 19,
+    "topic": "PBAC",
+    "pair_case": "naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_pbac_applies_the_central_management_policy",
+    "endpoint": "POST /admin/authorization; Admin routes",
+    "root_cause": "No central check for a staff policy decision",
+    "defense": "Central policy evaluation with explicit route enforcement",
+    "implementation": "authorization.py::policy_decision_point; app.py::App.must_admin",
+    "asserted_result": "An authorized share changes grant state. A denied share does not; regular customers cannot reach the lab.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 23
+  },
+  {
+    "id": 20,
+    "topic": "ReBAC",
+    "pair_case": "naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_rebac_requires_the_membership_edge",
+    "endpoint": "Lab 7 training guide",
+    "root_cause": "Missing team and folder relationship check",
+    "defense": "Require a viewer relationship through membership and resource parent",
+    "implementation": "authorization.py::rebac",
+    "asserted_result": "Team member can read the guide, user outside the relationship cannot.",
+    "tests": [
+      {
+        "method": "Policy unit",
+        "case": "test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 24
+  },
+  {
+    "id": 21,
+    "topic": "Deny-overrides and fail-closed decisions",
+    "pair_case": "naive_secure_evidence.test_policy_comparisons.PolicyComparisonTests.test_combiner_rejects_conflicts_and_abstentions",
+    "endpoint": "Lab 7 combined decisions",
+    "root_cause": "Allow wins a conflict or abstention is interpreted as a permit",
+    "defense": "Explicit deny takes precedence and positive authorization is required",
+    "implementation": "authorization.py::combine, permits",
+    "asserted_result": "Conflicting and absent grants deny; a relevant allow with no deny can succeed.",
+    "tests": [
+      {
+        "method": "Policy unit",
+        "case": "test_authorization.AuthorizationTests.test_fail_closed_and_deny_overrides"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 25
+  },
+  {
+    "id": 22,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_attached_signature_bytes_do_not_validate_changed_content",
+    "topic": "SAML missing or invalid XML signature",
+    "endpoint": "POST /saml/acs (verifier)",
+    "root_cause": "Unsigned or wrongly signed identity trusted",
+    "defense": "Pinned IdP signing certificate and unique verified signed assertion",
+    "implementation": "saml_security.py::verify",
+    "asserted_result": "Missing signature, a wrong signing key and an expired pinned certificate are rejected.",
+    "tests": [
+      {
+        "method": "Crypto unit",
+        "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+      },
+      {
+        "method": "Crypto unit",
+        "case": "test_saml.SamlTests.test_signed_response_with_expired_pinned_certificate_is_rejected"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 26
+  },
+  {
+    "id": 23,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_present_issuer_name_is_not_a_configured_issuer",
+    "topic": "SAML trust and issuer mismatch",
+    "endpoint": "POST /saml/acs (verifier)",
+    "root_cause": "Signed identity accepted for a different IdP or service provider",
+    "defense": "Match exact issuer and audience, recipient and destination",
+    "implementation": "saml_security.py::verify, signed_identity",
+    "asserted_result": "A signed fixture with the wrong issuer is rejected by the configured trust profile.",
+    "tests": [
+      {
+        "method": "Crypto unit",
+        "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 27
+  },
+  {
+    "id": 24,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_well_formed_time_window_can_already_have_ended",
+    "topic": "SAML expired assertion",
+    "endpoint": "POST /saml/acs (verifier)",
+    "root_cause": "Time constraints missing or skipped",
+    "defense": "Validate signed assertion, bearer and optional session expiry before login",
+    "implementation": "saml_security.py::signed_identity",
+    "asserted_result": "Expired assertions and invalid or expired session-end fields reject.",
+    "tests": [
+      {
+        "method": "Crypto unit",
+        "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+      },
+      {
+        "method": "Crypto unit",
+        "case": "test_saml.SamlTests.test_signed_authentication_statement_requires_context_and_valid_session_end"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 29
+  },
+  {
+    "id": 25,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_nonempty_reference_can_be_for_a_different_request",
+    "topic": "SAML InResponseTo mismatch",
+    "endpoint": "POST /saml/acs",
+    "root_cause": "Callback accepted without a matching request and bound browser",
+    "defense": "Verify signed InResponseTo and corresponding anonymous flow and browser marker",
+    "implementation": "saml_security.py::signed_identity; app.py::App.saml_consume",
+    "asserted_result": "Mismatched signed correlation is rejected; a callback without the browser marker returns 403.",
+    "tests": [
+      {
+        "method": "Crypto unit",
+        "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_saml.SamlTests.test_browser_state_is_required"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 30
+  },
+  {
+    "id": 26,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_a_correlated_delivery_may_name_a_completed_flow",
+    "topic": "SAML response replay",
+    "endpoint": "POST /saml/acs",
+    "root_cause": "Pending request or assertion remains reusable",
+    "defense": "Atomic request claim and expiring assertion-ID replay store",
+    "implementation": "app.py::App.saml_consume",
+    "asserted_result": "Concurrent submissions return 303 and 403; exactly one authenticated session exists.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_saml.SamlTests.test_same_signed_callback_retried_concurrently_creates_one_session"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 31
+  },
+  {
+    "id": 27,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_provider_labels_do_not_establish_local_privilege",
+    "topic": "Unauthorized SAML Admin mapping",
+    "endpoint": "SAML account link and POST /saml/acs",
+    "root_cause": "Federated claim trusted as a local role or link allowed for a staff account",
+    "defense": "Link a confirmed local customer only, derive authorization from the database and retain the local MFA flow",
+    "implementation": "manage_saml.py::main; app.py::App.saml_consume",
+    "asserted_result": "Administrator and duplicate links fail. Admin and unconfirmed users cannot complete SAML login.",
+    "tests": [
+      {
+        "method": "CLI",
+        "case": "test_completion_evidence.CompletionHttpTests.test_saml_operator_rejects_admin_and_duplicate_link"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_saml.SamlTests.test_local_admin_and_unconfirmed_customer_cannot_use_saml"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 32
+  },
+  {
+    "id": 28,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_derived_totals_depend_on_the_price_source",
+    "topic": "Price tampering",
+    "endpoint": "POST /cart/add; POST /checkout",
+    "root_cause": "Submitted browser total treated as authoritative",
+    "defense": "Derive prices and charge from SQLite at checkout",
+    "implementation": "app.py::App.route_post, App.cart_rows",
+    "asserted_result": "Treated the cart as a one-item DB-priced order, total 2499 cents.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_price_is_always_from_database"
+      }
+    ],
+    "historical_cases": [
+      "price-tampering"
+    ],
+    "require_http_capture": true,
+    "request_number": 34
+  },
+  {
+    "id": 29,
+    "topic": "Invalid cart quantity",
+    "pair_case": "naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_cart_quantity_is_bounded",
+    "endpoint": "POST /cart/update",
+    "root_cause": "Out-of-range quantities written to cart",
+    "defense": "Reject values outside the integer and stock limits",
+    "implementation": "app.py::positive_int, App.route_post",
+    "asserted_result": "Quantity 101 returns 400 and previously stored quantity remains 1.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_quantity_outside_limit_preserves_the_existing_cart_line"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity"
+      }
+    ],
+    "historical_cases": [
+      "negative-qty"
+    ],
+    "require_http_capture": true,
+    "request_number": 35
+  },
+  {
+    "id": 30,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_coupon_existence_alone_does_not_account_for_prior_use",
+    "topic": "Coupon reuse",
+    "endpoint": "POST /checkout",
+    "root_cause": "Same coupon redeemable twice or detached from recipient",
+    "defense": "Database-backed usage check, recipient restriction and atomic coupon consumption",
+    "implementation": "app.py::App.route_post",
+    "asserted_result": "A valid one-time coupon works once. The second redemption returns 400.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_newsletter_issues_one_recipient_coupon_on_concurrent_signups"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock"
+      }
+    ],
+    "historical_cases": [
+      "coupon-reuse"
+    ],
+    "require_http_capture": true,
+    "request_number": 36
+  },
+  {
+    "id": 31,
+    "topic": "Discount manipulation",
+    "pair_case": "naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_discount_above_supported_range_does_not_create_coupon",
+    "endpoint": "POST /admin/coupon",
+    "root_cause": "Out-of-range discount stored or granted",
+    "defense": "Validate discount bounds at the authorized write boundary",
+    "implementation": "app.py::App.route_post, App.must_admin",
+    "asserted_result": "0% and 91% each return 400; neither coupon is created.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_admin_coupon_form_rejects_discounts_outside_supported_range"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 37
+  },
+  {
+    "id": 32,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_counting_repeat_receipts_as_sales_overstates_one_operation",
+    "topic": "Checkout replay and double charging",
+    "endpoint": "POST /checkout",
+    "root_cause": "Repeated confirmation charges the same checkout twice",
+    "defense": "Per-user idempotency key, shared transaction and existing receipt response",
+    "implementation": "app.py::App.route_post, transaction",
+    "asserted_result": "Matching responses are returned on retry. One paid order is stored and stock falls once.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_checkout_replay_returns_same_order_no_second_debit"
+      }
+    ],
+    "historical_cases": [
+      "checkout-replay"
+    ],
+    "require_http_capture": true,
+    "request_number": 39
+  },
+  {
+    "id": 33,
+    "topic": "Insufficient store credit",
+    "pair_case": "naive_secure_evidence.test_checkout_comparisons.CheckoutComparisonTests.test_checkout_preserves_balance_when_credit_is_insufficient",
+    "endpoint": "POST /checkout with available coupon",
+    "root_cause": "Debit, inventory, cart or coupon state changed before ability to pay is established",
+    "defense": "Check balance before mutations inside the checkout write transaction",
+    "implementation": "app.py::App.route_post, transaction",
+    "asserted_result": "Zero-credit customer receives 400. Order, coupon use, stock, balance and cart stay unchanged.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_insufficient_credit_does_not_consume_coupon_or_change_cart_and_stock"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 41
+  },
+  {
+    "id": 34,
+    "pair_case": "naive_secure_evidence.test_sqlite_models.SQLiteControlModels.test_checkout_transaction_blocks_a_competing_writer_and_hides_partial_state",
+    "topic": "Concurrent checkout and race conditions",
+    "endpoint": "POST /checkout across two requests",
+    "root_cause": "Concurrent purchase reads stale stock, cart or credit",
+    "defense": "Atomic SQLITE write lock and per-user idempotency key",
+    "implementation": "app.py::transaction, App.route_post",
+    "asserted_result": "Concurrent same-key responses produce one order. Distinct keys cannot charge the consumed cart twice.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_simultaneous_checkout_retries_return_one_receipt_and_charge_once"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_completion_evidence.CompletionHttpTests.test_two_tabs_cannot_use_different_keys_to_charge_the_same_cart_twice"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 42
+  },
+  {
+    "id": 35,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_unscoped_history_counts_another_owners_order",
+    "topic": "Unauthorized order access",
+    "endpoint": "GET /orders; GET /order/{id}",
+    "root_cause": "Ownership enforced for details but missing on list, or vice versa",
+    "defense": "Scope both the receipt and order-history list to the authenticated owner",
+    "implementation": "app.py::App.route_get; authorization.py::dac",
+    "asserted_result": "Customer history includes only its own receipt. Another customer’s receipt returns 404.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_customer_history_stays_scoped_to_signed_in_owner"
+      }
+    ],
+    "historical_cases": [
+      "idor-order"
+    ],
+    "require_http_capture": true,
+    "request_number": 38
+  },
+  {
+    "id": 36,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_collapsing_repeated_fields_discards_ambiguity",
+    "topic": "Input validation",
+    "endpoint": "POST /newsletter; GET / catalogue query",
+    "root_cause": "Ambiguous form or query parameters and malformed tokens",
+    "defense": "Bound request size and reject duplicate or malformed values",
+    "implementation": "app.py::App.parse_form, App.parse_post, App.request_url",
+    "asserted_result": "Duplicate fields, duplicate query values and malformed token requests return the asserted errors.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_headers_and_malformed_fields"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 7
+  },
+  {
+    "id": 37,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_distinct_public_labels_reveal_a_record_category",
+    "topic": "Account enumeration resistance",
+    "endpoint": "POST /register; POST /login",
+    "root_cause": "Different status, text, or password-hash work for existing and new addresses",
+    "defense": "Uniform response for valid registration attempts and dummy Argon2 verification for unknown logins",
+    "implementation": "app.py::App.route_post; auth_security.py::verify_password",
+    "asserted_result": "Same 200 bodies for valid taken/new fixtures, one hash each and one confirmation. Unknown login verifies a dummy hash.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_completion_evidence.CompletionHttpTests.test_taken_and_new_registration_each_perform_password_hash"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_app.SecureShopTests.test_unknown_email_login_still_runs_argon2"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 11
+  },
+  {
+    "id": 38,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_presence_only_index_retains_expired_record",
+    "topic": "Session expiration and invalidation",
+    "endpoint": "GET /account; POST /logout",
+    "root_cause": "Expired or signed-out session still authorizes access",
+    "defense": "Time-bound cookie lookup, anonymous session replacement and logout rotation",
+    "implementation": "app.py::App.get_session, App.rotate_session",
+    "asserted_result": "Expired authenticated fixture receives 401 and a fresh anonymous session without changing account state.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_expired_customer_session_cannot_read_account"
+      },
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_session_rotation_removes_prior_sessions_on_login_and_logout"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 13
+  },
+  {
+    "id": 39,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_present_origin_and_party_names_can_still_mismatch",
+    "topic": "WebAuthn Origin and RP ID verification",
+    "endpoint": "POST /passkey/auth/finish verifier",
+    "root_cause": "Assertion accepted for the wrong browser origin or relying party",
+    "defense": "Exact origin comparison and authenticator RP hash check",
+    "implementation": "passkey_security.py::client_data, parse_authenticator_data",
+    "asserted_result": "Valid local origin/RP pass. Wrong loopback origin port and wrong RP name each fail an independent check.",
+    "tests": [
+      {
+        "method": "Crypto unit",
+        "case": "test_blue_security.WebAuthnTests.test_exact_origin_port_and_rp_id_are_independent_checks"
+      },
+      {
+        "method": "Crypto unit",
+        "case": "test_blue_security.WebAuthnTests.test_registration_none_attestation_and_real_es256_assertion"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 18
+  },
+  {
+    "id": 40,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_three_present_routing_labels_can_name_the_wrong_target",
+    "topic": "SAML audience, recipient and destination",
+    "endpoint": "POST /saml/acs signed verifier",
+    "root_cause": "IdP response accepted for a different service provider endpoint",
+    "defense": "Require configured SP audience, exact recipient and exact response destination",
+    "implementation": "saml_security.py::verify, signed_identity",
+    "asserted_result": "Locally signed fixtures with mismatching audience, recipient or destination are rejected.",
+    "tests": [
+      {
+        "method": "Crypto unit",
+        "case": "test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 28
+  },
+  {
+    "id": 41,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_first_match_silently_selects_from_ambiguous_harmless_xml",
+    "topic": "SAML XML assertion selection",
+    "endpoint": "POST /saml/acs XML verifier",
+    "root_cause": "Unsafe XML parsing or ambiguity about the signed assertion being used",
+    "defense": "Constrain parser settings and check one direct assertion and its verified subtree",
+    "implementation": "saml_security.py::verify",
+    "asserted_result": "The strict parser rejects a disallowed DOCTYPE and an envelope with an additional assertion. This is structural evidence.",
+    "tests": [
+      {
+        "method": "Crypto unit",
+        "case": "test_saml.SamlTests.test_acs_profile_rejects_extra_assertion_and_doctype"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 33
+  },
+  {
+    "id": 42,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_distinct_request_labels_can_refer_to_one_cart",
+    "topic": "Double charging",
+    "endpoint": "POST /checkout with two different request keys",
+    "root_cause": "Checkout consumes a cart more than once despite distinct request keys",
+    "defense": "Update order, stock, balance and cart in one SQLite transaction",
+    "implementation": "app.py::App.route_post, transaction",
+    "asserted_result": "Two requests using distinct keys produce one paid order, one debit and one stock reduction.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_completion_evidence.CompletionHttpTests.test_two_tabs_cannot_use_different_keys_to_charge_the_same_cart_twice"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "request_number": 40
+  },
+  {
+    "id": 43,
+    "pair_case": "naive_secure_evidence.test_paper_models.PaperControlModels.test_independent_stock_snapshots_overstate_available_units",
+    "topic": "Stock integrity under concurrent buyers",
+    "endpoint": "POST /checkout for the last available unit",
+    "root_cause": "Stock read or mutation races with a separate customer purchase",
+    "defense": "Recheck stock inside the serialized write transaction before order, balance and inventory mutation",
+    "implementation": "app.py::App.route_post, transaction",
+    "asserted_result": "Three independent last-unit races each yield one success, one HTTP 400, zero remaining stock and exactly one debit.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_topic_http_evidence.TopicHttpEvidenceTests.test_concurrent_customers_cannot_both_buy_the_last_unit"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": true,
+    "request_number": 43
+  },
+  {
+    "id": 44,
+    "topic": "Semgrep SQL f-string rule",
+    "pair_scan": "Semgrep",
+    "endpoint": "Static Python rule and test controls",
+    "root_cause": "Dynamic SQL statements can be overlooked in code review",
+    "defense": "Test the local detection rule and scan the protected source tree",
+    "implementation": "rules/fstring-sql.yml; scripts/scan_static.sh",
+    "asserted_result": "Rule controls and protected-source scan completed, with no protected-source matches.",
+    "tests": [],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "scan": "Semgrep",
+    "request_number": 44
+  },
+  {
+    "id": 45,
+    "topic": "Bandit Python checks",
+    "pair_scan": "Bandit",
+    "endpoint": "Static protected-source scan",
+    "root_cause": "Security-sensitive Python patterns escape application integration tests",
+    "defense": "Run static Python checks with pinned reported tool and reviewed source inventory",
+    "implementation": "scripts/scan_static.sh",
+    "asserted_result": "Bandit produced a report for the matching source files, with zero findings.",
+    "tests": [],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "scan": "Bandit",
+    "request_number": 45
+  },
+  {
+    "id": 46,
+    "topic": "HTTP response headers and ZAP baseline",
+    "pair_case": "test_control_comparisons.ControlComparisonTests.test_login_response_header_baseline",
+    "endpoint": "Catalogue, login, anonymous session and static routes",
+    "root_cause": "Missing security headers or other anomalies in delivered responses",
+    "defense": "Browser-level header checks plus passive, isolated ZAP baseline observations",
+    "implementation": "app.py::App.end_headers; scripts/scan_zap_baseline.sh",
+    "asserted_result": "HTTP assertions pass and the ZAP report records informational categories with zero fail-class findings.",
+    "tests": [
+      {
+        "method": "HTTP",
+        "case": "test_release_flows.ReleaseFlowTests.test_headers_and_malformed_fields"
+      }
+    ],
+    "historical_cases": [],
+    "require_http_capture": false,
+    "scan": "ZAP",
+    "request_number": 46
+  }
+]

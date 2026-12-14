@@ -1,0 +1,4 @@
+Bandit exit=0
+Bandit fixture exit=1
+Semgrep rule test exit=0
+Semgrep project scan exit=0

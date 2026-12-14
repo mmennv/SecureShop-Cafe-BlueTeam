@@ -20,6 +20,8 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 cp app.py auth_security.py authorization.py authorization_demo.py blue_security.py passkey_security.py saml_security.py security.js requirements.txt "$context/"
+(cd "$context" && shasum -a 256 app.py auth_security.py authorization.py authorization_demo.py \
+    blue_security.py passkey_security.py saml_security.py security.js requirements.txt) > "$output/source-sha256.txt"
 cat > "$context/Dockerfile" <<'DOCKER'
 FROM python:3.14-slim
 WORKDIR /app

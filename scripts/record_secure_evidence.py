@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
-TEST_HEADER = re.compile(r'^(test_\w+) \((test_[\w.]+)\)(?: \.\.\. (.*))?$')
+TEST_HEADER = re.compile(r'^(test_\w+) \(([\w.]+)\)(?: \.\.\. (.*))?$')
 OUTCOME = re.compile(r'(?:^|\.\.\. )(ok|FAIL|ERROR|skipped .+)$')
 
 

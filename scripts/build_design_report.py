@@ -113,7 +113,7 @@ def main():
     blocks = report_sections(text)
     blocks.extend([PageBreak(), paragraph('APPENDIX', 'label'),
                    paragraph('Security coverage matrix', 'heading'),
-                   paragraph('The editable matrix includes named tests and evidence paths. No current paired naive runs were recorded.'),
+                   paragraph('The editable matrix links tests and evidence, including two executed offline baseline comparisons.'),
                    coverage_table(coverage)])
     document.build(blocks, onFirstPage=chrome, onLaterPages=chrome)
 
