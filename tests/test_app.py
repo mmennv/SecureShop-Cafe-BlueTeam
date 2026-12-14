@@ -376,12 +376,12 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
             uid=c.execute('SELECT id FROM users WHERE email=?',(email,)).fetchone()['id']
             c.execute('UPDATE users SET totp_secret=? WHERE id=?',(new_totp_secret(),uid))
         self.login(email,pw)
-        failures=[self.post('/mfa',{'code':'000000'})[0] for _ in range(5)]
+        failures=[self.post('/mfa',{'code':'not-a-factor'})[0] for _ in range(5)]
         self.assertEqual(failures,[401]*5)
         with app.db() as c:
             key=app.token_hash('mfa|'+str(uid))
             c.execute('UPDATE login_attempts SET at=? WHERE key_hash=?',(int(time.time())-601,key))
-        status,_,_=self.post('/mfa',{'code':'000000'})
+        status,_,_=self.post('/mfa',{'code':'not-a-factor'})
         self.assertEqual(status,429)
         with app.db() as c:
             state=c.execute('SELECT failures,locked_until FROM mfa_throttles WHERE user_id=?',(uid,)).fetchone()

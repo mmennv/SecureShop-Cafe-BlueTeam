@@ -13,15 +13,16 @@ def main():
     settings = Settings.from_environment(app.os.environ)
     if settings is None or not app.DB_FILE.is_file():
         parser.error('Configure SAML and initialize the explicit SecureShop database first.')
+    if args.action == 'link':
+        subject = input('Persistent NameID obtained from the trusted IdP administrator: ')
+        if not valid_subject(subject):
+            parser.error('Invalid persistent NameID.')
     with app.db() as connection, app.transaction(connection):
         if args.action == 'unlink':
             removed = connection.execute('DELETE FROM saml_links WHERE issuer=? AND user_id=?',
                                          (settings.issuer, args.user_id)).rowcount
             print('Binding removed.' if removed else 'No matching binding.')
             return
-        subject = input('Persistent NameID obtained from the trusted IdP administrator: ')
-        if not valid_subject(subject):
-            parser.error('Invalid persistent NameID.')
         user = connection.execute("SELECT id FROM users WHERE id=? AND role='user' AND confirmed=1",
                                   (args.user_id,)).fetchone()
         if not user:

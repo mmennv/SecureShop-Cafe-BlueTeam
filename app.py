@@ -64,6 +64,7 @@ SAML_SETTINGS = None
 SESSION_AGE = 60 * 60 * 8
 MFA_PENDING_AGE = 5 * 60
 MFA_FAILURES_PER_LOCK = 5
+LOGIN_IP_LIMIT = 60
 MFA_LOCK_BASE = 5 * 60
 MFA_LOCK_MAX = 60 * 60
 MAX_BODY = 16_384
@@ -1032,6 +1033,9 @@ class App(BaseHTTPRequestHandler):
             if not ip_budget(c, 'register', self.client_address[0]):
                 return self.error(429,'Too many registrations. Try again later.')
             token = secrets.token_urlsafe(32)
+            # Perform the same password-hash work for taken and new addresses,
+            # before holding the database writer lock.
+            password_hash = hash_password(password)
             with transaction(c):
                 existing=c.execute('SELECT id,confirmed FROM users WHERE email=?',(email,)).fetchone()
                 if existing and existing['confirmed']:
@@ -1041,7 +1045,7 @@ class App(BaseHTTPRequestHandler):
                 else:
                     c.execute('INSERT INTO pending_registrations(email,display_name,password_hash,token_hash,expires_at) VALUES(?,?,?,?,?) '
                               'ON CONFLICT(email) DO UPDATE SET display_name=excluded.display_name,password_hash=excluded.password_hash,token_hash=excluded.token_hash,expires_at=excluded.expires_at',
-                              (email,name,hash_password(password),token_hash(token),int(time.time())+3600))
+                              (email,name,password_hash,token_hash(token),int(time.time())+3600))
             if token is not None:
                 # Tokens only ever travel via the mailbox (or the dev-terminal
                 # outbox when SMTP is unset) — never the HTTP response.
@@ -1051,8 +1055,9 @@ class App(BaseHTTPRequestHandler):
         elif path == '/login':
             email = d.get('email','').strip().lower(); password = d.get('password','')
             if len(email)>254: raise ValueError('Invalid email length.')
-            key = token_hash(self.client_address[0]+'|'+email)
-            if not reserve_attempt(c, key):
+            client_ip = self.client_address[0]
+            key = token_hash(client_ip + '|' + email)
+            if not ip_budget(c, 'login', client_ip, limit=LOGIN_IP_LIMIT) or not reserve_attempt(c, key):
                 return self.error(429,'Too many attempts. Try again later.')
             u = c.execute('SELECT * FROM users WHERE email=?',(email,)).fetchone()
             # Always run Argon2 (even for unknown emails) so response timing
