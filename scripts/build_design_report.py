@@ -39,7 +39,7 @@ def paragraph(text, style='body'):
     text = escape(text.replace('**', '\x01').replace('`', '\x02'))
     text = re.sub(r'\x01(.*?)\x01', r'<b>\1</b>', text)
     text = re.sub(r'\x02(.*?)\x02', r'<font name="Courier">\1</font>', text)
-    return Paragraph(text, STYLES[style])
+    return Paragraph(text.replace('\n', '<br/>'), STYLES[style])
 
 
 def chrome(canvas, document):
@@ -81,9 +81,15 @@ def report_sections(text):
 def coverage_table(text):
     rows = [[cell.strip() for cell in line.strip().strip('|').split('|')]
             for line in text.splitlines() if line.startswith('|') and not line.startswith('|---')]
-    content = [[paragraph(cell, 'cell_header' if index == 0 else 'table') for cell in row]
-               for index, row in enumerate(rows)]
-    table = LongTable(content, colWidths=[102, 103, 158, 137], repeatRows=1, hAlign='LEFT')
+    columns = [('Topic / Feature', 0, 2), ('Threat / Cause', 1, 3),
+               ('Defense / Code', 4, 5), ('Observed result / Status', 9, 10)]
+    content = [[paragraph(label, 'cell_header') for label, _, _ in columns]]
+    for row in rows[1:]:
+        if len(row) != 11:
+            raise ValueError('A coverage row is missing one or more required fields.')
+        content.append([paragraph(row[first] + '\n' + row[second], 'table')
+                        for _, first, second in columns])
+    table = LongTable(content, colWidths=[99, 102, 143, 156], repeatRows=1, hAlign='LEFT')
     table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), ACCENT),
         ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, PAPER]),
@@ -107,7 +113,7 @@ def main():
     blocks = report_sections(text)
     blocks.extend([PageBreak(), paragraph('APPENDIX', 'label'),
                    paragraph('Security coverage matrix', 'heading'),
-                   paragraph('Verification status reflects the executed release evidence and listed manual checks.'),
+                   paragraph('The editable matrix includes named tests and evidence paths. No current paired naive runs were recorded.'),
                    coverage_table(coverage)])
     document.build(blocks, onFirstPage=chrome, onLaterPages=chrome)
 

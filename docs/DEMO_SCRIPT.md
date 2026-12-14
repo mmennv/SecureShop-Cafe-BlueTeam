@@ -27,3 +27,5 @@
 **Is geolocation a second factor?** Browser location is a policy input that can be manipulated. WebAuthn proves possession and local user verification. Cairo time is evaluated on the server.
 
 **What does a zero-finding static scan prove?** The tool did not report a finding under the rules reviewed. Authorization and checkout invariants have direct tests because static scanners cannot validate those policies by themselves.
+
+**Why does login have two rate limits?** Each source has a total budget before Argon2, and each source/identity pair has a smaller budget to contain repeated guesses. The test fills the source fixture quota and observes HTTP 429 with no password verification. Shared proxies can aggregate clients, so note this operational limit during Q&A.

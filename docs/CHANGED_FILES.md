@@ -33,3 +33,11 @@ Superseded Arabic quick-start and historical evidence instructions remain in the
 - `tests/test_release_flows.py`, `tests/test_blue_security.py`, `tests/test_saml.py` and `tests/browser_smoke.cjs` cover these boundaries and produce clearer status-only diagnostics.
 - `evidence/final-verification/` stores the independent baseline, expanded regression run, Chrome output, scans and scoped HTTP observations.
 - `docs/FINAL_SECURITY_VERIFICATION.md` and `docs/FINAL_DEMO_CHECKLIST.md` supplement the updated requirements, evidence, design, labs, browser and handoff documentation.
+
+## Completion audit revision
+
+- `app.py` adds the source-wide login budget and computes registration password hashing outside the writer lock.
+- `manage_saml.py` accepts operator input before opening the SQLite write transaction while preserving role and uniqueness checks.
+- `tests/test_completion_evidence.py` adds seven targeted regressions. `tests/test_app.py` uses deterministic invalid MFA input in the existing lockout test. `scripts/record_secure_evidence.py` records unittest statuses without outbox or cookie logs.
+- `docs/SECURITY_COVERAGE.md` adds per-topic test methods, findings and paired status. `scripts/build_design_report.py` renders the traceability table in the design PDF. `docs/EXTERNAL_VERIFICATION_HANDOFF.md` assigns open checks.
+- `evidence/completion/` includes the independent baseline, full results, latest Chrome run, scanner output and sanitized historical outcome inventory.

@@ -29,3 +29,13 @@ The archive’s historical report labels earlier issues F1–F4 (MFA throttles, 
 | ZAP 10031 references `/?category=coffee`. | Informational scanner candidate, reviewed false positive for the observed attribute. | The value selects fixed, allowlisted categories and CSS. Existing escaping and CSP were retained, and a targeted HTTP regression verifies the rendered attributes with ordinary literal text. |
 
 The independent 64-test baseline passed. The expanded run passed 76 tests. Static findings and passive alerts are reviewed in the [Lab 9 scan report](LAB_9_SCAN_REPORT.md). No independent Red Team findings were provided.
+
+## Completion audit fixes
+
+| Confirmed source gap | Fix | Observed check |
+|---|---|---|
+| The password rate budget was scoped to one source plus one requested email. A source had no shared ceiling across identities. | Added a 60-request rolling 10-minute source quota, alongside the original identifier budget. Both are checked before password verification. | A full source quota returns HTTP 429 for the synthetic fixture with zero password verifier calls. Existing concurrent identifier-limit test still passes. |
+| Registration computed Argon2 only for new and pending addresses and held SQLite’s write lock during that work. | Perform one Argon2 calculation for either valid registration branch before taking the writer lock. Keep uniform response text. | Taken and new addresses both return 200 with identical response bodies and each executes a hash. Only the new account receives a confirmation. Synchronous SMTP can still affect response latency. |
+| The SAML linking command waited for interactive input while holding a SQLite writer transaction. | Collect and validate the subject before acquiring the lock. Enforce local role and uniqueness in the transaction. | An independent SQLite connection can write during the test prompt. Link/unlink succeeds for a confirmed customer. Admin and duplicate link attempts are rejected. |
+
+All observed outcomes use disposable data. [Completion evidence](../evidence/completion/secure-suite.txt)

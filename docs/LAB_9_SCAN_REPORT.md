@@ -39,3 +39,9 @@ ZAP 2.17.1 finished the passive containerized local crawl with **exit 2**, **59 
 | 10112 | `GET /`, `GET /robots.txt`, `GET /sitemap.xml` | **Informational, expected.** Cookie observations point to the normal guest session issued before page dispatch. The cookie is opaque and HttpOnly with SameSite=Lax. The passive scan used loopback HTTP. Secure-cookie behavior is configured for HTTPS and checked separately from ZAP. |
 
 No CSP exceptions were introduced to resolve alerts. The safe rendering test and actual scan reports document the discrepancy between the scanner's category warning and the application output. [Actual scan HTML](../evidence/final-verification/zap/zap.html) · [Actual scan JSON](../evidence/final-verification/zap/zap.json) · [Observed HTTP checks](../evidence/final-verification/secure-http.txt)
+
+## Completion audit
+
+Bandit 1.9.4 reported zero issues and Semgrep 1.189.0 returned zero app findings and passing static fixtures. pip-audit again reported no known vulnerabilities for the resolved runtime and optional SAML set. [Static runs](../evidence/completion/static/static-status.txt) · [Dependency results](../evidence/completion/pip-audit.json)
+
+ZAP 2.17.1 ran again with the same isolated Docker loopback setup. It reported **59 passing rules, zero failures and three informational alert categories** and exited 2. The authentication-request and session-response observations are expected categorizations. The catalogue attribute observation `10031` again pointed to a fixed category. Review of the allowlist and rendered HTTP response yielded a false positive for the sampled attribute. A separate Chrome check passed after these scans. No security headers changed in this revision. [ZAP console](../evidence/completion/zap/zap-console.txt) · [ZAP JSON](../evidence/completion/zap/zap.json) · [ZAP HTML](../evidence/completion/zap/zap.html)

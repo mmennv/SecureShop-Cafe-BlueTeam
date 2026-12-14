@@ -21,3 +21,5 @@ Use a fresh demo database at [localhost:8001](http://localhost:8001) and real br
 - **Mobile browsers:** The phone's localhost refers to the phone. To verify the complete passkey flow use a controlled on-device setup that serves exactly the expected localhost RP/origin. If that setup is unavailable, use an approved HTTPS test deployment for the responsive shopping flow and keep mobile passkeys marked pending. Document the OS and browser and whether native autofill is available.
 
 The latest automated Chrome run used a virtual authenticator. Each physical-device item is **PENDING HUMAN TEST**.
+
+The completion release repeated the automated Chrome walkthrough and recorded six passing cases. Native Safari, physical passkeys and real mobile devices are still pending. [Latest browser output](../evidence/completion/browser.txt) · [External verification handoff](EXTERNAL_VERIFICATION_HANDOFF.md)

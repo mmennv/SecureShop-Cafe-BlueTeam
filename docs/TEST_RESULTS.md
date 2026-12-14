@@ -44,3 +44,15 @@ python3 -m venv "$review_env"
 The full case outcomes and protected-route observations were extracted from the run transcripts. HTTP outbox data, personal identifiers and credential material were omitted. [64-test baseline](../evidence/final-verification/baseline-unittest.txt) · [76-test run](../evidence/final-verification/final-unittest.txt) · [Observed HTTP and state](../evidence/final-verification/secure-http.txt)
 
 The first Chrome attempt timed out waiting for the account heading after successful registration and confirmation. The browser script now waits explicitly for the login POST, checks the redirect and reports recent same-origin methods, paths and statuses without URL queries. Two successive instrumented reruns passed all six checks each. The original timeout's cause was not established. [First passing rerun](../evidence/final-verification/browser.txt) · [Second passing rerun](../evidence/final-verification/browser-repeat.txt)
+
+## Completion audit from the supplied Final 2 ZIP
+
+The supplied ZIP was unpacked into a new directory, its 94 project files matched the prior verified release, and its documented application and optional SAML dependencies were installed into a new temporary Python 3.14.2 environment with SQLite 3.53.0. `pip check` reported no broken requirements. Both runs used test accounts, disposable databases and loopback sockets.
+
+| Run | Exact test command from its working copy | Pass | Fail / Error / Skip | Elapsed |
+|---|---|---:|---|---:|
+| Supplied Final 2 extraction | `python -m unittest discover -s tests -v` | 76 | 0 / 0 / 0 | 11.193 s |
+| Completion release | `python scripts/record_secure_evidence.py` invokes the same discovery command | 83 | 0 / 0 / 0 | 14.235 s |
+| Chrome 158 with virtual CTAP2 and 390px viewport | `node tests/browser_smoke.cjs` with `APP_PYTHON` set to the new environment | 6 | 0 / 0 / 0 | Browser smoke cases passed |
+
+Added evidence covers the independent RFC 6238 TOTP vectors, source-wide login quota, equal registration hash work, account-scoped passkey listing and enrollment expiry, distinct checkout keys, and SAML operator linking, unlinking and the writer-lock boundary. [Baseline](../evidence/completion/baseline.txt) · [Full secure-side evidence](../evidence/completion/secure-suite.txt) · [Browser](../evidence/completion/browser.txt)

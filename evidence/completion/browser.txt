@@ -1,0 +1,7 @@
+Chrome version 158.0.8127.108
+PASS desktop catalogue and product navigation
+PASS registration and confirmation in Chrome
+PASS customer access boundary, cart, coupon and checkout
+PASS Chrome localhost:8001 passkey enrollment and verified login with virtual authenticator
+PASS Admin authorization lab and audit entry
+PASS 390px viewport catalogue and login navigation

@@ -1,6 +1,6 @@
 # CET431 requirement-by-requirement assessment
 
-**Final status terms.** COMPLETE AND VERIFIED means the stated behavior was implemented and exercised. IMPLEMENTED BUT NOT LIVE-VERIFIED means the integration passed offline but needs an authorized live service. PARTIALLY COMPLETE means some requirements or evidence remain outstanding. PENDING HUMAN TEST means the team must complete a device, team or course activity. BLOCKED means a required external artifact or access was unavailable. The historical baseline column uses its original shorter labels. The assessment covers the Fall 2026 specification and supplied Labs 7–9.
+**Final status terms.** COMPLETE AND VERIFIED means the stated behavior was implemented and exercised. IMPLEMENTED BUT NOT LIVE-VERIFIED means the integration passed offline but needs an authorized live service. PARTIALLY COMPLETE means some requirements or evidence remain outstanding. PENDING HUMAN TEST means the team must complete a device, team or course activity. BLOCKED means a required external artifact or access was unavailable. The historical baseline column uses its original shorter labels. The assessment covers the Fall 2026 specification and supplied Labs 7–9. The latest run reproduced all 76 tests from the extracted Final 2 ZIP and passed 83 tests after targeted changes.
 
 | Source and requirement | Archive baseline | Implementation and evidence after work | Final status or remaining verification |
 |---|---|---|---|
@@ -15,7 +15,7 @@
 | Project §2, Admin user/product/coupon | PARTIAL verification. Existing role and audit tests. | `must_admin`, role-change re-authentication, normal management integration test, Admin browser audit view. | COMPLETE AND VERIFIED locally. |
 | Project §2, usability on desktop and mobile | PARTIAL. Responsive CSS in archive, device verification pending. | Label improvements, desktop Chrome, 390px viewport, menu and login. | PARTIALLY COMPLETE. Physical devices, Safari and comprehensive accessibility checks remain manual. |
 | Project §3, all taught security topics across relevant features | PARTIAL. Coverage matrix and existing app tests. | [Coverage matrix](SECURITY_COVERAGE.md) traces supplied topics, relevant routes, tests and remaining exposures. | PARTIALLY COMPLETE. Earlier lab materials and the complete topic list were unavailable. |
-| Project §3 and §4, insecure/secure evidence per topic and fix verified findings | PARTIAL. Archive contained a historical comparison and independent remediation notes. | [Defense evidence](ATTACK_EVIDENCE.md), tests, actual scanners, [remediation report](REMEDIATION_REPORT.md). | PARTIALLY COMPLETE. Historical comparison was reviewed, and new evidence is secure-side verification. Full paired attack demonstrations remain outside this delivery. |
+| Project §3 and §4, insecure/secure evidence per topic and fix verified findings | PARTIAL. Archive contained a historical comparison and independent remediation notes. | [Defense evidence](ATTACK_EVIDENCE.md), tests, actual scanners, [remediation report](REMEDIATION_REPORT.md). | PARTIALLY COMPLETE. Ten historical comparison records were checked at their upstream revision. Current evidence verifies the protected application. Current all-topic paired demonstrations remain open. |
 | Project §4, Red vs Blue in agreed window | NOT VERIFIED. No attributable Red Team submission. | [Handoff template](RED_TEAM_FINDINGS_TEMPLATE.md). | PENDING HUMAN TEST. Independent Red Team report pending. |
 | Project §5, Git history | MISSING in ZIP. | Local release work is on `codex/blue-team-final-verification`, branched from the previous verified revision. | PARTIALLY COMPLETE. Original team contribution history and publication remain external. |
 | Project §5, README and test accounts / architecture | PARTIAL. Older links and password notes. | Updated [README](../README.md), test account seeder and [architecture](ARCHITECTURE.md). | COMPLETE AND VERIFIED. |
@@ -36,3 +36,5 @@
 - **PENDING HUMAN TEST** for Safari, Apple Passwords / Touch ID, hardware keys, physical mobile browsers, live SMTP, team presentation and the independent Red Team report.
 
 Read the [final verification summary](FINAL_SECURITY_VERIFICATION.md) with the independent baseline, final run and linked scanner output.
+
+Use the [external handoff](EXTERNAL_VERIFICATION_HANDOFF.md) to record the owner, steps, expected result, evidence and status of external items.

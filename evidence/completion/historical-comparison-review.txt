@@ -1,0 +1,18 @@
+Source review only. No historical harness, requests or vulnerable service was executed.
+Upstream base: f1e1322f01c5dc6178677b8c7108ce58c16223f7.
+Original files: evidence/compare_summary.txt and evidence/compare_transcripts.json.
+Recorded HTTP transcript counts: 13 naive, 32 secure.
+Consistent stored outcome flags: 10 of 10 cases.
+
+sqli-search: historical records say naive vulnerable and secure defended.
+price-tampering: historical records say naive vulnerable and secure defended.
+checkout-replay: historical records say naive vulnerable and secure defended.
+idor-order: historical records say naive vulnerable and secure defended.
+admin-no-role: historical records say naive vulnerable and secure defended.
+csrf-profile: historical records say naive vulnerable and secure defended.
+coupon-reuse: historical records say naive vulnerable and secure defended.
+newsletter-harvest: historical records say naive vulnerable and secure defended.
+session-token: historical records say naive vulnerable and secure defended.
+negative-qty: historical records say naive vulnerable and secure defended.
+
+Payloads, cookie data, and transcript bodies were excluded. Current paired verification remains open.

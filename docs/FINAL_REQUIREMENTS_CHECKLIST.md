@@ -16,3 +16,8 @@
 See the [rubric and requirement map](FULL_PROJECT_GAP_ANALYSIS.md) for implementation, evidence and status for each item.
 
 Latest independent verification passed all 64 baseline tests and all 76 final tests. [Final security verification](FINAL_SECURITY_VERIFICATION.md) uses the requested status labels. [Demo checklist](FINAL_DEMO_CHECKLIST.md) covers the team handoff.
+
+- [x] Verify the user-supplied Final 2 archive in a fresh SAML-enabled Python environment and pass the expanded 83-test suite.
+- [x] Update per-topic source, test names, method, measured results, historical references and paired evidence status.
+- [x] Exercise Chromium passkey flow again and re-run Bandit, Semgrep, pip-audit and passive ZAP.
+- [ ] Use the [external handoff](EXTERNAL_VERIFICATION_HANDOFF.md) for owners and evidence requirements of items that remain pending.

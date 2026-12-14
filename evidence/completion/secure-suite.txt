@@ -1,0 +1,104 @@
+Command: python -m unittest discover -s tests -v
+Python 3.14.2, SQLite 3.53.0
+Scope: disposable SQLite fixtures and loopback HTTP.
+
+test_app.BlueTeamWebTests.test_concurrent_login_attempts_are_reserved_before_hash ... ok
+test_app.BlueTeamWebTests.test_concurrent_passkey_assertion_replay_allows_at_most_one_login ... ok
+test_app.BlueTeamWebTests.test_login_with_partial_typing_enrollment ... ok
+test_app.BlueTeamWebTests.test_optional_enforced_passkey_login_cannot_bypass_gate ... ok
+test_app.BlueTeamWebTests.test_passkey_register_and_assertion_over_http ... ok
+test_app.BlueTeamWebTests.test_passkey_setup_requires_authenticated_session_and_password ... ok
+test_app.BlueTeamWebTests.test_passkey_signature_and_location_time_policy_denials_over_http ... ok
+test_app.BlueTeamWebTests.test_security_js_served_and_csp_allows_own_script ... ok
+test_app.BlueTeamWebTests.test_security_page_protected_and_behaviour_five_enrollments ... ok
+test_app.SecureShopTests.test_argon2id_password_storage ... ok
+test_app.SecureShopTests.test_audit_log_only_visible_to_admin ... ok
+test_app.SecureShopTests.test_audit_records_login_and_denied_admin_without_secrets ... ok
+test_app.SecureShopTests.test_audit_rejects_unrecognized_event ... ok
+test_app.SecureShopTests.test_cafe_catalog_and_category_filters ... ok
+test_app.SecureShopTests.test_checkout_bypass_blocked_and_no_side_effect ... ok
+test_app.SecureShopTests.test_checkout_replay_returns_same_order_no_second_debit ... ok
+test_app.SecureShopTests.test_coupon_single_use_and_no_negative_quantity ... ok
+test_app.SecureShopTests.test_csrf_missing_blocks_writes ... ok
+test_app.SecureShopTests.test_exceptional_email_rejected_not_truncated ... ok
+test_app.SecureShopTests.test_idor_and_admin_denied ... ok
+test_app.SecureShopTests.test_login_cart_and_checkout ... ok
+test_app.SecureShopTests.test_mfa_binds_second_factor_to_authenticated_user ... ok
+test_app.SecureShopTests.test_mfa_enrollment_and_wrong_password ... ok
+test_app.SecureShopTests.test_mfa_lockout_survives_rolling_window_reset ... ok
+test_app.SecureShopTests.test_newsletter_never_displays_coupon_to_submitter ... ok
+test_app.SecureShopTests.test_price_is_always_from_database ... ok
+test_app.SecureShopTests.test_recovery_code_single_use_login ... ok
+test_app.SecureShopTests.test_recovery_regeneration_replaces_old_set ... ok
+test_app.SecureShopTests.test_registration_and_confirmation_required ... ok
+test_app.SecureShopTests.test_registration_ip_budget ... ok
+test_app.SecureShopTests.test_registration_response_does_not_reveal_existing_email ... ok
+test_app.SecureShopTests.test_send_mail_dev_outbox_without_smtp ... ok
+test_app.SecureShopTests.test_send_mail_uses_smtp_when_configured ... ok
+test_app.SecureShopTests.test_sql_query_input_does_not_expand_search ... ok
+test_app.SecureShopTests.test_unknown_email_login_still_runs_argon2 ... ok
+test_app.SecureShopTests.test_unverified_registration_does_not_reserve_email ... ok
+test_app.SecureShopTests.test_xss_escaped_and_no_html_injection ... ok
+test_authorization.AuthorizationTests.test_fail_closed_and_deny_overrides ... ok
+test_authorization.AuthorizationTests.test_lab_cases_match_the_governing_models ... ok
+test_authorization.AuthorizationTests.test_real_policies_keep_admin_and_order_ownership_separate ... ok
+test_blue_security.BehavioralTests.test_five_samples_then_anomaly ... ok
+test_blue_security.BehavioralTests.test_invalid_timings_are_not_trusted ... ok
+test_blue_security.BehavioralTests.test_requires_five_samples ... ok
+test_blue_security.GeoTimeTests.test_distance_policy_boundary_near_50_km ... ok
+test_blue_security.GeoTimeTests.test_haversine ... ok
+test_blue_security.GeoTimeTests.test_hour_window_boundaries ... ok
+test_blue_security.GeoTimeTests.test_location_time_policy ... ok
+test_blue_security.WebAuthnTests.test_assertion_flags_and_extension_structure ... ok
+test_blue_security.WebAuthnTests.test_cbor_rejects_unsupported_encoding ... ok
+test_blue_security.WebAuthnTests.test_challenge_replay_and_wrong_operation ... ok
+test_blue_security.WebAuthnTests.test_none_attestation_requires_empty_statement ... ok
+test_blue_security.WebAuthnTests.test_registration_none_attestation_and_real_es256_assertion ... ok
+test_blue_security.WebAuthnTests.test_rp_id_and_uv_required ... ok
+test_completion_evidence.CompletionHttpTests.test_passkey_listing_is_account_scoped_and_expired_challenge_is_rejected ... ok
+test_completion_evidence.CompletionHttpTests.test_saml_operator_can_link_and_unlink_without_locking_during_prompt ... ok
+test_completion_evidence.CompletionHttpTests.test_saml_operator_rejects_admin_and_duplicate_link ... ok
+test_completion_evidence.CompletionHttpTests.test_shared_source_login_budget_blocks_before_password_verification ... ok
+test_completion_evidence.CompletionHttpTests.test_taken_and_new_registration_each_perform_password_hash ... ok
+test_completion_evidence.CompletionHttpTests.test_two_tabs_cannot_use_different_keys_to_charge_the_same_cart_twice ... ok
+test_completion_evidence.TotpReferenceTests.test_sha1_vectors_and_time_window ... ok
+test_migrations.MigrationTests.test_additive_upgrade_keeps_legacy_credit_session_order_and_recovery ... ok
+test_release_flows.ReleaseFlowTests.test_admin_authorization_lab_persists_only_permitted_grants ... ok
+test_release_flows.ReleaseFlowTests.test_admin_can_maintain_products_coupons_and_customers ... ok
+test_release_flows.ReleaseFlowTests.test_anonymous_catalogue_starts_session_without_redirect ... ok
+test_release_flows.ReleaseFlowTests.test_browser_passkey_parser_exhaustion_is_rejected_with_http_response ... ok
+test_release_flows.ReleaseFlowTests.test_cart_update_remove_and_credit_decline_is_atomic ... ok
+test_release_flows.ReleaseFlowTests.test_catalogue_category_and_search_render_as_data ... ok
+test_release_flows.ReleaseFlowTests.test_headers_and_malformed_fields ... ok
+test_release_flows.ReleaseFlowTests.test_invalid_and_unknown_resource_id_paths_return_not_found ... ok
+test_release_flows.ReleaseFlowTests.test_newsletter_issues_one_recipient_coupon_on_concurrent_signups ... ok
+test_release_flows.ReleaseFlowTests.test_session_rotation_removes_prior_sessions_on_login_and_logout ... ok
+test_release_flows.ReleaseFlowTests.test_simultaneous_checkout_retries_return_one_receipt_and_charge_once ... ok
+test_saml.SamlTests.test_acs_profile_rejects_extra_assertion_and_doctype ... ok
+test_saml.SamlTests.test_browser_state_is_required ... ok
+test_saml.SamlTests.test_cryptographic_trust_and_signed_protocol_constraints ... ok
+test_saml.SamlTests.test_disabled_routes_and_login_option ... ok
+test_saml.SamlTests.test_existing_mfa_and_safe_local_mapping ... ok
+test_saml.SamlTests.test_https_configuration_requires_secure_cookie_and_idp_transport ... ok
+test_saml.SamlTests.test_local_admin_and_unconfirmed_customer_cannot_use_saml ... ok
+test_saml.SamlTests.test_metadata_sp_initiation_callback_local_role_replay_and_logout ... ok
+test_saml.SamlTests.test_same_signed_callback_retried_concurrently_creates_one_session ... ok
+test_saml.SamlTests.test_signed_authentication_statement_requires_context_and_valid_session_end ... ok
+test_saml.SamlTests.test_signed_response_with_expired_pinned_certificate_is_rejected ... ok
+Ran 83 tests in 14.235s
+OK
+Process exit: 0
+
+Passkey: account credential listing HTTP 200 with one matching key; expired registration challenge HTTP 403.
+SAML operator CLI: the prompt allowed another SQLite writer; link and unlink verified.
+SAML operator CLI: duplicate and administrator denied; one approved binding remains.
+Shared source login quota: HTTP 429, zero password verifier calls.
+Registration: two HTTP 200 responses with identical bodies, two password hashes, one verification delivery.
+Checkout with distinct request keys: HTTP 200 then 400; 1 order, 2499 cents, one item deducted.
+TOTP: six RFC 6238 SHA-1 vectors and acceptance-window checks passed.
+Injected JSON parser failure: registration HTTP 400, assertion HTTP 403. Existing account session still active.
+Catalogue category coffee and literal 'Café & "milk" <cream>': HTTP 200, escaped text and fixed link. Unknown category: HTTP 200, all-categories fallback.
+Out-of-range and extra-segment resource URLs: [('/product/0', 404), ('/product/1000000001', 404), ('/product/archive/1', 404), ('/order/0', 404), ('/order/1000000001', 404), ('/order/archive/1', 404)].
+Session lifecycle: cookie rotated twice, both prior rows removed, account after logout HTTP 401.
+Simultaneous checkout retry: receipt statuses [200, 200], orders 1, total cents 2499, stock delta -1.
+SAML fixture callback retry: HTTP [303, 403], authenticated session rows 1

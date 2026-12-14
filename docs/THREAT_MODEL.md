@@ -30,3 +30,9 @@
 | Elevation of privilege | Server-side Admin PEP, role checks, persistent subject mappings, local MFA | Administrators can change local roles. Secure their accounts and review that activity. |
 
 A Cairo location/time denial applies to the optional passkey gate. The independent risk check also reports a denial when outside policy. Behavioral scoring logs anomalies after five samples. WebAuthn supports ES256 with none attestation and localhost only. Cross-device, physical authenticator, deployed TLS and live federated federation behavior remain separate verification.
+
+## Residual boundaries checked in the completion audit
+
+- The public login endpoint now limits aggregate requests by the directly observed source IP as well as by requested identity at that source. Through an HTTPS reverse proxy sharing one origin address, this ceiling can affect several users. A distributed attacker is outside the protection of this local source quota.
+- Registration uses the same Argon2 work for confirmed and new-address responses. Configured SMTP is synchronous, so transport latency may still vary. The test measures body and hash-call parity rather than network timing.
+- The local SAML operator supplies a binding only after verifying the provider's persistent identifier. The prompt releases the writer before waiting for input. The transaction still protects uniqueness and the local customer role.

@@ -64,3 +64,15 @@ If startup reports an address in use, stop your other local app or change the po
 ## Final verification
 
 The independent clean-environment baseline passed 64 tests. The expanded release passed 76 tests, and Chrome completed the localhost passkey flow with a virtual authenticator. See [final status and remaining verification](docs/FINAL_SECURITY_VERIFICATION.md) and the [demo checklist](docs/FINAL_DEMO_CHECKLIST.md). For a live IdP on macOS, use the [SAML setup](docs/LAB_8_SAML_GUIDE.md#macos-live-idp-test) with a controlled provider and disposable accounts.
+
+### Completion audit
+
+The supplied **Final 2** ZIP was extracted and passed 76/76 tests in a fresh environment. This release adds seven tests, for 83/83 in the completion suite. To produce a scoped report without the test dev-outbox and request logs, run:
+
+```sh
+source .venv/bin/activate
+python -m pip install -r requirements-saml.txt
+python scripts/record_secure_evidence.py
+```
+
+See the [83-test report](evidence/completion/secure-suite.txt), [per-topic coverage matrix](docs/SECURITY_COVERAGE.md), and [handoff for live and human-only checks](docs/EXTERNAL_VERIFICATION_HANDOFF.md). Historical naive/secure outcomes are identified by revision and remain separate from the current release's observed protected-side results.

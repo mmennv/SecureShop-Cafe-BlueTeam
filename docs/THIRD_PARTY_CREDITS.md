@@ -17,3 +17,5 @@ The café foundation and prior documentation come from the supplied SecureShop C
 The CSS uses local system fonts as fallbacks. The project does not bundle the named Playfair Display or DM Sans font assets.
 
 The final verifier review also used the protocol definitions for authenticator data and SAML authentication context. [W3C Web Authentication Level 3](https://www.w3.org/TR/webauthn-3/) · [OASIS SAML 2.0 Core](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf)
+
+The completion audit checks the six-digit SHA-1 implementation against the published RFC 6238 examples. [RFC 6238, Appendix B](https://www.rfc-editor.org/rfc/rfc6238#appendix-B)

@@ -36,3 +36,26 @@ The expanded HTTP tests print sanitized observed outcomes. They run against an i
 | Newsletter coupon eligibility, races and single use | Simultaneous subscriptions and a coupon submitted by a different customer or already consumed by the recipient | Three subscriptions return 200 with one issuance. Both ineligible redemptions return 400. | `test_newsletter_issues_one_recipient_coupon_on_concurrent_signups` |
 | SAML signed flow and replay | Two concurrent callbacks with the same legitimate signed fixture and its unused request | One HTTP 303 and one HTTP 403. Exactly one authenticated session. | `test_same_signed_callback_retried_concurrently_creates_one_session` |
 | SAML XML/profile and trust | Plain DOCTYPE declaration, an extra assertion, expired pinned certificate, or an invalid authentication statement | Each specimen is rejected by the protected verifier. All signed test keys and certificates are generated in memory. | `test_acs_profile_rejects_extra_assertion_and_doctype`, `test_signed_response_with_expired_pinned_certificate_is_rejected`, `test_signed_authentication_statement_requires_context_and_valid_session_end` |
+
+## Historical comparison inventory
+
+The original upstream revision `f1e1322` has ten comparison summaries and ten matching result entries. Their stored flags agree on the earlier naive and secure outcomes. The historical HTTP arrays contain 13 naive and 32 secure entries. This review records the reported outcomes and source, with request fields, cookie values, raw responses and test harness omitted. The recorded comparison predates the code in this release. [Sanitized historical inventory](../evidence/completion/historical-comparison-review.txt)
+
+| Historical comparison | Stored historical result | Current verification reference |
+|---|---|---|
+| Search and SQL structure | Naive result broadened, historical secure side defended | SQL injection row in the coverage matrix |
+| Price change and repeated checkout | Naive charge or repeated mutation accepted, historical secure side defended | Price and checkout replay rows |
+| Order ownership and Admin routing | Unprivileged access observed on naive side, historical secure side defended | IDOR and access control rows |
+| Missing CSRF and weak session handling | Unsafe acceptance reported on naive side, historical secure side defended | CSRF and session security rows |
+| Newsletter delivery, coupon reuse and cart quantity | Unsafe result reported on naive side, historical secure side defended | Coupon and quantity rows |
+
+The legacy material contains no paired rows for the current Lab 7 policy combinations, signed SAML profile, WebAuthn replay and ownership, MFA lockout/recovery, or the additional timing and transaction checks. The [current coverage matrix](SECURITY_COVERAGE.md) records those gaps explicitly.
+
+## Current secure-side verification methods
+
+- **Unit and cryptographic fixtures.** Six published RFC 6238 SHA-1 test vectors, the local time window, the WebAuthn verifier and signed SAML trust rules were exercised. A test passing at this level verifies the checked primitive or policy, without representing an end-to-end attack. [RFC 6238, Appendix B](https://www.rfc-editor.org/rfc/rfc6238#appendix-B)
+- **HTTP integration.** `python scripts/record_secure_evidence.py` runs the protected application suite using disposable SQLite and loopback. It records case outcomes, HTTP assertions and relevant database invariants with credential-bearing outputs removed. The expanded run captured source-wide quota 429 before Argon2, registration hash parity, passkey expiry 403, same-key checkout retry and distinct-key checkout status 200/400. [Current sanitized output](../evidence/completion/secure-suite.txt)
+- **Static and passive tools.** Static rule-control fixtures test Semgrep matching. The ZAP baseline observes anonymously crawled responses, including the fixed `coffee` category attributes. These findings are separate from full HTTP comparison evidence or an independent Red Team report. [Scan review](LAB_9_SCAN_REPORT.md)
+- **Real browser with test authenticator.** Chrome used a virtual CTAP2 authenticator and a narrow viewport. Its successful actions establish Chromium behavior in that profile. Physical-device, native passkey manager and mobile passkey cases remain pending. [Chrome evidence](../evidence/completion/browser.txt)
+
+Current paired execution against deliberately weak implementations was not performed. Historical results are cited only as historical evidence. New, repeatable evidence in this package concerns the protected application.

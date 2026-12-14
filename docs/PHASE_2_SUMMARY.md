@@ -15,3 +15,5 @@ The [requirements assessment](FULL_PROJECT_GAP_ANALYSIS.md) lists course-depende
 - [x] Final evidence, design report and demonstration checklist updated.
 - [ ] **PENDING LIVE IDP TEST** and **PENDING HUMAN TEST** for the remaining live and physical-device paths.
 - [ ] Full paired naive/secure coursework and the independently authored Red Team assessment remain **PARTIALLY COMPLETE** and **PENDING**, respectively.
+
+The completion release passed all 83 regression tests and all six Chrome virtual-device walkthrough cases. Lab 9 scans were rerun, and the Lab 8 operator workflow was verified on temporary accounts. The complete paired course demonstrations, independent Red Team report and external service/device checks remain pending. [Completion verification](FINAL_SECURITY_VERIFICATION.md)
