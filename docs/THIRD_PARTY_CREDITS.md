@@ -1,19 +1,19 @@
-# Third-party dependencies and credits
+# Third-party sources and credits
 
-| Package | Version | Purpose | License |
-|---|---|---|---|
-| argon2-cffi | 25.1.0 | Argon2id password hashing | MIT |
-| argon2-cffi-bindings | 26.2.0 (transitive) | low-level Argon2 bindings | MIT |
-| qrcode[pil] | 8.2 | TOTP provisioning QR codes | BSD-3 |
-| pillow | 13.0.0 (transitive) | QR image rendering | MIT-CMU |
-| cryptography | 47.0.0 | ES256/P-256 WebAuthn signature verification | Apache-2.0/BSD |
+The café foundation and prior documentation come from the supplied SecureShop Café archive. The local technical and documentation commits describe work done for this delivery. The project brief and Labs 7–9 were supplied by the user and informed the requirements.
 
-Standard library: `http.server`, `sqlite3`, `hmac`, `secrets`, `hashlib`,
-`zoneinfo`, `unittest`.
+| Dependency | Purpose and version |
+|---|---|
+| Python standard library | HTTP server, SQLite, cookies, XML generation, TLS SMTP, timezones and tests. |
+| `argon2-cffi` | Argon2id password hashing, 25.1.0. |
+| `qrcode[pil]` | Local TOTP provisioning QR code generation, 8.2. |
+| `cryptography` | ES256 WebAuthn and certificate parsing, 50.0.2. |
+| `signxml` and `lxml` | Optional signed XML and parsing, SignXML 5.4.0 with tested lxml 6.2.1. [SignXML documentation](https://pypi.org/project/signxml/) |
+| Bandit, Semgrep and pip-audit | Dev-only scans. Versions and findings in [Lab 9 report](LAB_9_SCAN_REPORT.md). |
+| OWASP ZAP | Optional passive baseline. [OWASP ZAP Baseline](https://www.zaproxy.org/docs/docker/baseline-scan/) |
+| Chrome and Playwright | Optional local browser smoke checks with a virtual authenticator. |
+| ReportLab | Exported the security design PDF from the accompanying report content. |
 
-Fonts referenced by CSS (`Playfair Display`, `DM Sans`) are Google-Fonts names
-used via system fallback stacks — no webfont files are bundled.
+The CSS uses local system fonts as fallbacks. The project does not bundle the named Playfair Display or DM Sans font assets.
 
-Original application and documentation: Menna (SecureShop-Cafe-BlueTeam).
-Hardening changes are committed on `feature/secure-shop-hardening` and
-attributed per-commit; no third-party student work is claimed.
+The final verifier review also used the protocol definitions for authenticator data and SAML authentication context. [W3C Web Authentication Level 3](https://www.w3.org/TR/webauthn-3/) · [OASIS SAML 2.0 Core](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf)

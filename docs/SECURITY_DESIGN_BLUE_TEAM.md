@@ -1,107 +1,84 @@
-# CET431 Security Design — SecureShop Café (Blue Team)
+# SecureShop Café
+## Blue Team security design report
 
-**Implementation-oriented draft** | 20 November 2026 | Educational local deployment only
+CET431 Software Security · Fall 2026 · Phase 1 and Phase 2
 
-This report documents what the delivered code implements and identifies what requires further evidence. It must be reviewed by the student team, attributed appropriately, and supplemented with authenticated evidence from the final demo. No real attack against third-party systems is authorized.
+### 01 | System and scope
 
-## 1. Executive overview
-The application is a Python ThreadingHTTPServer + SQLite secure-commerce educational implementation. There are two roles: customer and administrator. Users register, confirm accounts, authenticate, browse a catalogue, manage carts, redeem coupons, pay using simulated store credit, and view their own orders. Administrators manage accounts, inventory and coupons. Security-sensitive state is validated by the server and persisted in SQLite. The application is NOT suitable for direct public deployment without production hardening.
+SecureShop Café is a virtual café store. A customer confirms a new account, browses a SQLite catalogue, updates a session cart, and pays for an order using a store-credit balance. The application saves item names and prices on the receipt so that later catalogue edits do not rewrite purchase history. A public newsletter issues a recipient-bound coupon. Staff can manage customer roles and credits, inventory, discounts and security events.
 
-## 2. Assets and security objectives
-| Asset | Confidentiality | Integrity | Availability | Primary owner |
-|---|---|---|---|---|
-| Account credentials (Argon2id hashes) | High | High | Medium | Customer/admin |
-| TOTP secret & used-step counter | High | High | High | Account |
-| Passkey public key, sign count and pending challenge | Medium | High | High | Account |
-| Sessions and CSRF secrets | High | High | High | Application |
-| Credits and balances | Medium | Critical | High | Account/server |
-| Product prices, inventory and coupons | Public/medium | Critical | High | Admin/server |
-| Orders and order ownership | High | High | Medium | User/server |
-| Behavioral aggregates | Sensitive biometric-like risk metadata | High | Medium | User/server |
-| Audit events | Medium | High | High | Operations |
+This report covers the supplied project specification and Labs 7–9. It treats account management, Admin operations, the public catalogue, recovery tools, and SAML as security boundaries. The course requires protection across the site, including operations that look routine in the UI. Every bound record and risky state transition needs its own server decision.
 
-## 3. Trust boundaries and data flow
-1. Browser -> local HTTP listener: all URL parameters, form data, timestamps and geolocation are untrusted, even when a client-side input validator exists.
-2. Request handler -> session store: cookie contains a random SID; only SHA-256 digest is stored as session identifier. Session rotation follows authentication and logout.
-3. Business logic -> SQLite: SQL placeholders, explicit transactions for checkout, foreign keys and constraints enforce invariants.
-4. Administrator -> catalog/role state: authenticated admin roles are checked on GET and mutation handlers, not simply hidden in navigation.
-5. Authenticator app / platform passkey -> browser -> server: TOTP verified against enrolled secret; WebAuthn public-key challenge signatures verified on server.
-6. External location signal: browser geolocation is user-reported, not tamper-resistant proof of physical location. No third-party location service is called.
+**Verified release evidence.** The team can reproduce the tests with a disposable SQLite instance. Source inspection, signed SAML fixtures, loopback browser checks and scanners answer different questions. Reports use the measured status of each check. The final matrix pairs each concern with the responsible implementation and its evidence.
 
-## 4. Threat actors and attack surface
-- Anonymous visitor: registration, login, search, newsletter, confirmation, malformed URL and CSRF attempts.
-- Authenticated customer: own session, cart, checkout, coupons, order URLs, profile, security settings, attempts to access admin.
-- Compromised password holder: attempts MFA bypass, TOTP replay, unusual typing or passkey misuse.
-- Malicious administrator: insider data misuse or questionable stock/credit changes; auditing reduces but does not eliminate insider risk.
-- Automated scanner or concurrent client: rate limit, exceptional input, race conditions and availability risks.
+**Course records.** The supplied archive represents the historical baseline. The initial results and supplied remediation notes are treated as historical material. No instructor feedback, red-team submission, roster or original per-member Git history was accessible from that archive.
 
-## 5. STRIDE (representative threats)
-| Category | Threat | Mitigation in project | Remaining risk |
-|---|---|---|---|
-| Spoofing | Password stolen and account login | Argon2id password hashing, TOTP with bound pending-user session, hashed single-use recovery codes, durable per-user MFA lockout, optional WebAuthn ES256 challenge | Password limit remains keyed by direct peer IP+email; distributed spray controls need deployment support |
-| Tampering | Client changes price, quantity, role or coupon | Read price from DB, positive qty, transaction validation, role authorization | Concurrency and full mutation fuzz tests pending |
-| Repudiation | Admin denies catalog changes | Allowlisted persistent audit events with actor ID and time | Local SQLite admin can modify audit; retention policy absent |
-| Information disclosure | Other user's order exposed | User-owned order query, server-side session checks | Further privacy tests required |
-| Denial of Service | Repeated password attempts or large POST body | Atomic pre-hash attempt reservation, durable MFA lockout, size and field count caps | No reverse proxy/WAF; distributed abuse controls remain deployment work |
-| Elevation of privilege | Customer accesses /admin | Server-side role check on all admin handlers | More mutation coverage recommended |
+### 02 | Architecture and data flow
 
-## 6. Attack scenario to defense matrix
-| Source / topic | Scenario | Root cause | Defense & code | Local evidence | Confidence |
-|---|---|---|---|---|---|
-| Price integrity | Tampered price | Trust client-provided total | app.py /checkout reads products.price_cents | test_price_is_always_from_database | Tested |
-| Coupon reuse protection | Repeated coupon in checkout | Missing coupon reuse state | app.py /checkout, coupon_uses uniqueness | test_coupon_single_use_and_no_negative_quantity | Tested |
-| Input validation | Oversized registration email | Truncation and inconsistent validation | app.py /register | test_exceptional_email_rejected_not_truncated | Tested |
-| Checkout workflow validation | Checkout skipped earlier steps | Missing workflow constraints | app.py /checkout atomic transaction, stock/credit/cart checks | test_checkout_bypass_blocked_and_no_side_effect | Tested |
-| MFA verification | OTP attached to another user | Client-selected user identity during MFA | app.py /mfa pending_user_id from server session | test_mfa_binds_second_factor_to_authenticated_user | Tested |
-| Typing behavior | Suspicious typing behavior | No user baseline | blue_security.py z-scores, app.py /security/behavior, JS timings, audit event | test_five_samples_then_anomaly; HTTP behavioral test | Tested as risk signal only |
-| Location and time policy | Login from distant location | No geographic policy | blue_security.py haversine; app.py /passkey/auth/finish | test_location_time_policy | Browser geolocation is untrusted; not strong enforcement |
-| Location and time policy | Login outside expected time | No time gate | server Africa/Cairo 08:00-22:00, optional login enforcement | test_hour_window_boundaries; HTTP gated login | Tested code path, manual device check pending |
-| Location and time policy | Passkey challenge forged / replayed | Missing cryptographic challenge validation | passkey_security.py checks origin/RP ID/flags/signature/sign count; app.py challenge persistence | test_registration_none_attestation_and_real_es256_assertion; HTTP integration | Tested synthetic ES256 credential, real device pending |
-| Lectures 2–4 | SQL injection | SQL concatenation | app.py SQLite placeholders | test_sql_query_input_does_not_expand_search | Tested basic scenario |
-| Lectures 2–4 | XSS | User data rendered unsafely | app.py html.escape, CSP | test_xss_escaped_and_no_html_injection | Basic test only |
-| Lectures 2–4 | CSRF | State changes without per-session token | app.py parse_post | test_csrf_missing_blocks_writes | Tested |
-| Lectures 3–4 | IDOR | Order ID without account ownership | app.py /order/<id> | test_idor_and_admin_denied | Tested |
-| Audit / governance | No record of security actions | Missing event instrumentation | app.py audit_event and /admin/audit | audit tests | Tested, tamper resistance pending |
+**Browser → Python HTTP server → SQLite.** The browser receives server-rendered HTML, CSS and a self-hosted script. That script captures coarse keystroke gaps and starts login-related WebAuthn ceremonies. A threaded Python handler parses input, looks up the session, applies route policy and commits data. Separate request handlers can run concurrently, so the database enforces consistency when writes interact.
 
-## 7. Authentication and second-factor design
-- **Password**: Argon2id via argon2-cffi with salted hash; no plaintext storage.
-- **Account confirmation**: short-lived hashed token in `pending_registrations`; confirmation atomically promotes the pending record into `users`, so an unverified email never occupies an active-user row. Development-only link is logged to the local terminal. Email delivery is not implemented.
-- **TOTP**: SHA-1 HMAC 30s, six digits, ±1 step window, persisted monotonic last accepted step to reject replay, and a per-user durable escalating lockout after each five failures. Pending login identity is read from server-side session, not form fields.
-- **Behavioral anomaly**: Five successful password-backed typing enrollment samples, feature vector `{speed,gap_1..gap_5}`; per-feature mean and population standard deviation (floor to reduce false positives), average absolute z-score >3.0 creates audit event. Raw keys not stored. Browser timings are forgeable; cannot replace MFA or passkey.
-- **WebAuthn**: Registration after password re-verification by logged-in user; challenge stored for 180 seconds keyed to session and atomically claimed; browser credential uses user-verification and user-presence flags; server accepts only ES256/P-256 / fmt none, checks rpIdHash, type, exact challenge, expected origin, signature and compare-and-swap sign counter. Authenticated session rotation is in the same transaction as the counter update. Authorization remains server-side. Demo intentionally limited to localhost and current device support.
-- **risk gate**: Optional `SECURESHOP_RISK_GATE_ENFORCE=1` makes users who registered passkeys finish login with passkey signature + location/time checks. By default, /security contains a nonblocking demo check to avoid unintentional lockout. Clock is Africa/Cairo, allowed [08:00,22:00). Home is an illustrative Cairo landmark and not an actual user residence. This is not GPS attestation.
+Persistent tables include users, pending registrations, sessions, authenticator setup, recovery codes, behaviour and passkey records, catalogue, stock, newsletters, coupons, carts, orders and audit events. Cart lines reference the current session. Order-item snapshots use prices from the transaction. New SAML flows reference the anonymous session and have separate assertion-replay and identity-link state. The Lab 7 grant table is scoped to the administrator’s lab workspace.
 
-## 8. Input and business-logic enforcement
-Every POST requires session CSRF secret and bounded urlencoded form. Cart quantities must be positive and within stock and cap; removing quantity zero is a dedicated operation. Checkout obtains authoritative product stock/prices, verifies active status, ensures sufficient store credit, applies coupons once and inserts order items and decrements balance/stock in one IMMEDIATE transaction. Database uniqueness and FK constraints add defense in depth. Admin mutations perform backend role checks. User profile rendering escapes HTML.
+HTML, JSON, redirects and static resources use common response headers. Write requests accept bounded URL-encoded form data, reject ambiguous framing and duplicate fields, and require a valid CSRF value. SAML’s assertion consumer is a protocol-specific POST endpoint with its own browser and signed message binding. The catalogue remains public, while personal and staff views require local authentication and authorization.
 
-## 9. Auditing, privacy and operational concerns
-Audit records use allowlisted event names, numeric actor and target IDs, server timestamps. No passwords, OTPs, TOTP seeds, confirmation tokens, location coordinates or raw keystrokes are logged. Behavioral profile contains only quantized timing features retained while the account exists. This data deserves explicit consent, minimization, erasure and retention policies before real-world use. Debug logs can still expose local confirmation links; never use this in production.
+The shop sends mailbox confirmation and newsletter messages through a TLS-verified SMTP connection when configured. In development it uses a local outbox. SAML is optional. The app can run on loopback without Docker, an external IdP or a framework server. Docker is used only for the optional passive scan.
 
-## 10. Testing strategy and evidence
-- Automated: `python -m unittest discover -s tests -v` (46 tests OK in an isolated disposable database after F1–F4 remediation).
-- Functional smoke test: User and Admin browser sessions, initial login through checkout, product edits, newsletter, store credit and order history.
-- Security negative cases: price tampering, coupon reuse, empty cart, insufficient balance, missing CSRF, role restriction, IDOR, MFA account binding/replay, suspicious timing, out-of-policy location/time, invalid WebAuthn challenge/signature.
-- Outstanding: Manual real-device passkey registration/authentication; broad SAST/DAST with course-approved tooling; browser/OS compatibility validation; distributed rate-limit and load testing.
+### 03 | Assets, threat actors and trust boundaries
 
-## 11. Deployment limitations
-This is a localhost educational prototype. No formal key management/HSM, email verification service, HTTPS termination, CSP nonce strategy, WAF, centralized audit retention, trusted location attestation, or production WebAuthn package integration. Student team should not expose the built-in Python server to internet or use real payment data. Do not pretend optional Location and time policy policy is enforced when the flag is off.
+**Assets.** User identities, Argon2id credentials, TOTP enrollment secrets, unused recovery codes, passkey public keys, and live sessions govern access. Catalogue stock, the customer balance, discounts and paid order totals govern financial integrity. Audit events and role changes support accountability. IdP certification and persistent subject mappings govern federation trust.
 
-## Hardening-branch additions (feature/secure-shop-hardening)
-- **Checkout idempotency:** `orders.idempotency_key` UNIQUE per user; GET `/checkout` mints a one-time key into the form; replayed submits return the same receipt without a second debit (`test_checkout_replay_returns_same_order_no_second_debit`).
-- **MFA recovery codes:** 8 codes shown once at TOTP enrollment, SHA-256 digests only in `recovery_codes`, single-use DELETE on redemption, password-gated regeneration at `/mfa/recovery` (`test_recovery_code_single_use_login`, `test_recovery_regeneration_replaces_old_set`).
-- **Account-enumeration closures:** `/login` verifies `DUMMY_PASSWORD_HASH` for unknown emails (timing parity); `/register` returns the identical page for taken emails (status + body) and issues no token.
-- **Newsletter coupon harvesting closed:** codes are never rendered to the submitter; delivery follows the dev-console outbox model, with a uniform response whether or not the email was already subscribed (`test_newsletter_never_displays_coupon_to_submitter`).
-- **Real-HTTP naive comparison:** `naive_lab.py` (loopback-only, disposable DB) + `scripts/security_compare.py` produce 10 matched attack/defense transcripts under `evidence/` (10/10 defended).
-- **Final independent remediation:** F1 durable MFA lockout, F2 atomic login reservation, F3 pending registration records, and F4 atomic WebAuthn challenge claim were independently reproduced before and after the patch. The after-run included concurrent HTTP checks for F2 and F4; details are in `docs/REMEDIATION_REPORT.md`.
-- **Pinned dependencies** (`requirements.txt` exact versions) and `docs/ARCHITECTURE.md`, `docs/ATTACK_EVIDENCE.md`, `docs/DEMO_SCRIPT.md`, `docs/QA_PREP.md`, `docs/THIRD_PARTY_CREDITS.md` added.
+**Actors.** An unauthenticated visitor can supply fields and request paths. A customer can manipulate what the browser sends and may try to view other users’ receipts or spend the same credit twice. A compromised administrator can make valid but damaging changes unless operators protect the account and review activity. An untrusted IdP or misconfigured provider can return an assertion with the wrong issuer, audience or account identity. Network and tool outages can interrupt delivery and trigger retries.
 
-## 12. Next evidence before final submission
-1. Collect redacted browser screenshots of UI and security denials.
-2. Repeat real-device passkey and browser walkthroughs on the final demo environment.
-3. Keep the F1–F4 remediation evidence and commit reference with the course submission.
-4. Complete Git commits from all members, README architecture and 10–15 minute demo/Q&A rehearsals.
-5. Cite any reused modules, standards, documentation and assistance per course academic integrity policy.
+**Trust breaks at the browser.** Coordinates and typing intervals are client measurements. Form totals, record IDs, user attributes, and claimed roles receive no authorization weight without server checks. WebAuthn challenge and signature processing turn the authenticator’s assertion into a verified claim for the registered key and relying party.
 
+**Trust breaks at the server database and provider edges.** SQLite and its backups require operator-controlled file permissions. SMTP delivery exposes credential-bearing messages to the mail provider. An IdP certificate is accepted only after the operator establishes its provenance and pins it. The browser carries SAML messages, while the app independently verifies the signing key, signed fields and original flow.
 
-## Appendix: Verification revision
-The final test build validates WebAuthn `rp.id=localhost`, `rpId=localhost`, and origin `http://localhost:8000` together. It rejects invalid signature and stale challenges, atomically consumes concurrent assertions, and tests time/location decision branches through HTTP with deterministic synthetic coordinates and fixed server time. The automated suite has 46 passing cases after the independent F1–F4 remediation. See `TEST_RESULTS.md`, `SECURITY_COVERAGE.md`, and `REMEDIATION_REPORT.md`.
+### 04 | Local identity and credential controls
+
+Passwords are hashed with Argon2id. Login performs the same credential verification path for unknown addresses using a dummy hash. The user gets a generic rejected login. Rate slots are reserved before expensive verification. Registration creates an expiring pending record, and a successful confirmation promotes the record in one database transaction. Legacy unconfirmed account state is preserved during promotion.
+
+The browser session cookie uses a random opaque token. The database stores its hash. Session creation and login transitions generate fresh session and CSRF values. HTTP loopback uses HttpOnly and SameSite. Deployments behind HTTPS can enable Secure cookies and HSTS. Logout invalidates the café session. Admin role changes require fresh authentication for the affected account.
+
+Enrolled accounts complete TOTP or a one-use recovery code in a short-lived pending session. Successful TOTP must advance the previous step. Repeated failures trip a rate lock. Recovery codes are individually hashed and consumed transactionally. New values use 96 bits of randomness, while existing unused legacy codes stay compatible.
+
+Passkeys use ES256, one-time challenges, exact localhost RP and origin, and authenticator user-presence and user-verification flags. Credential IDs belong to the local user. The server verifies the ECDSA signature and applies a monotonic counter check when the authenticator provides a nonzero counter. The localhost profile requires authenticator flags and extension structure to match their declared data and verifies an empty statement for none attestation. Real browser verification used a Chrome virtual authenticator. The physical-device and Safari matrix is still open.
+
+### 05 | Authorization and commerce
+
+**Authorization.** An HTTP policy-enforcement point protects Admin functions and the audit log. The role policy evaluates the current local account. Order reads combine prepared, owner-scoped SQL with an explicit ownership decision. Admin has customer permissions for its own resources and management permission for staff functions.
+
+Lab 7 provides DAC ownership and reader grants, MAC labels and clearance, RBAC inheritance and approval separation, ABAC work context, centralized PBAC decisions, and ReBAC membership across a team and its parent folder. A denial overrides grants. A request with no grant fails closed. The demonstration’s sharing buttons persist actual authorized reader grants for isolated café fixtures. The write, approval and relationship cards evaluate the relevant example rules.
+
+**Commerce.** The product row, active status and cart quantity determine the nominal total. The app validates constraints again inside checkout. It writes the order snapshot, stock changes, coupon tracking and balance debit as one SQLite transaction. On retry, an existing order keyed by the same user and idempotency token yields the earlier receipt. Discounts are bounded by the stored percentage. A newsletter coupon verifies subscriber identity and single-use status against the authenticated customer.
+
+**Example evidence.** Customer access to Admin is rejected. A peer’s receipt lookup returns 404. A lower-clearance supplier-record share saves no grant. The cart test checks that declined checkout preserves stock, the cart and the absence of an order. Chrome verifies a checkout and visible receipt in the café UI.
+
+### 06 | Federation and contextual signals
+
+SAML starts with an ordinary CSRF-protected form. The service provider generates an AuthnRequest ID, independent RelayState value and a short-lived correlation cookie. A cross-site callback requires the dedicated cookie and original login state. The service provider signs in a user only after a verified assertion from the configured IdP passes exact issuer, audience, recipient, response binding and time checks. The serializer creates SP-owned metadata and requests. The incoming parser disables entity resolution and network access.
+
+Verification pins the configured IdP’s public certificate. An accepted response contains one directly signed assertion. SignXML validates the signature and referenced element. Application code reads the identity from the verified result and matches the signed bearer data to the corresponding request. The verified authentication statement must include a declared authentication context and any present federation session expiry must be valid. SQLite claims the request and records the assertion ID before session rotation. Local persistent NameID mapping is operator-managed and restricted to confirmed customers. Enrolled local MFA and any enabled passkey risk gate remain part of the login flow.
+
+Typing profiles have five training samples. Bounded feature extraction keeps aggregate speeds and gaps. Anomalies are logged. Location uses a Haversine distance against the configured café radius and server-side Cairo hours. Enforcement is off by default and applies to users with an enrolled passkey when enabled. A browser report of café location is forgeable and only supports a contextual policy decision.
+
+### 07 | Verification, scanning and release evidence
+
+The baseline used an isolated SQLite database and ran 48 tests. Forty-seven passed and the concurrent passkey case raised a connection reset. The independent baseline on the prior verified package passed all 64 tests. The expanded final regression suite passed all 76 tests. The updated fixture uses the app’s listen queue and verifies exactly one successful completion per round. The security suite also addresses missing CSRF values, role and receipt isolation, invalid quantities, protected checkout, newsletter eligibility, local factors and offline signed SAML. Source scanning checks code patterns. It supplements rather than replaces secure-path validation in the application.
+
+Lab 9 uses Bandit for Python security idioms and one Semgrep SQL interpolation rule with positive and bound-parameter controls. The optional passive ZAP script runs a café service in a loopback-only Docker network namespace, starts with a new transient database, and emits machine-readable and human-readable output. The passive rescan completed with three informational alerts, zero fail-class findings, and no crawler-start warning. The separate scanner report explains those alerts. Dependency audit and browser evidence have independent run records.
+
+The updated security coverage matrix follows on the next pages. The instructor can cross-reference its rows against the project’s test and evidence directories. The test results summarize run provenance without exposing operational secrets. Reports use source-confirmed findings for code review and executed evidence for verification. The physical authenticator, live SMTP and live federation checks remain manual.
+
+### 08 | Residual risks and course handoff
+
+The design provides a local teaching build. Large untrusted traffic can challenge a threaded educational server even with request bounds, socket timeouts and per-identifier rate limits. Browser-provided coordinates remain spoofable and typing stability can vary for legitimate users. The optional risk gate should be demonstrated with its intended configuration and test location.
+
+SQLite is the authority for orders, identity bindings and local audit integrity. Restrict the database, backups and operational logs. Use a real HTTPS terminating proxy for a cross-site IdP and secure cookies. The dev outbox is suitable for disposable records. Use a controlled e-mail account to verify actual delivery. If federated identity must be disabled, remove its mapping and end existing app and IdP sessions according to the deployment’s incident process.
+
+The source ZIP had no Git history or attributable independent Red Team report. The upgraded copy has new local commits and a prepared handoff. The course requires paired evidence per topic and a live team demonstration. This package supplies automated secure-side tests, a professional design record and a timed explanation. Earlier course topics, historical feedback, the independent Red Team record, any publication, and physical-device or live external integration results require their own evidence.
+
+**Source notes.** CET431 Fall 2026 project brief §§1–8 and Labs 7–9 were supplied by the user. SignXML, OWASP ZAP and dependency references are listed in the project’s third-party credits.
+
+### Appendix | Coverage matrix
+
+The full editable [Security Coverage Matrix](SECURITY_COVERAGE.md) is included as the PDF appendix.

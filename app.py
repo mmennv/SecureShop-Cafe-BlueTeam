@@ -1,14 +1,13 @@
-"""SecureShop: dependency-free educational secure e-commerce demo.
+"""SecureShop: an educational secure e-commerce demo.
 Run: python app.py. Python 3.11+ recommended.
 """
 import hashlib
 import json
-import math
 import base64
 import io
 import qrcode
 from auth_security import hash_password, verify_password, new_totp_secret, match_totp_step
-from blue_security import parse_timing, build_profile, anomaly_score, location_time_result
+from blue_security import ANOMALY_THRESHOLD, parse_timing, build_profile, anomaly_score, location_time_result
 from passkey_security import challenge, verify_registration, verify_assertion, b64u
 import hmac
 import html
@@ -16,6 +15,7 @@ import os
 import re
 import secrets
 import smtplib
+import ssl
 import sqlite3
 import time
 import urllib.parse
@@ -24,6 +24,10 @@ from email.message import EmailMessage
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+
+import authorization
+from authorization_demo import SCENARIOS
+import saml_security
 
 BASE = Path(__file__).resolve().parent
 
@@ -51,6 +55,12 @@ _load_env_file(BASE / '.env')
 DB_FILE = Path(os.environ.get('SECURESHOP_DB', str(BASE / 'secureshop.db')))
 HOST = os.environ.get('SECURESHOP_HOST', '127.0.0.1')
 PORT = int(os.environ.get('SECURESHOP_PORT', '8000'))
+PUBLIC_ORIGIN = os.environ.get('SECURESHOP_PUBLIC_ORIGIN', 'http://localhost:' + str(PORT)).rstrip('/')
+PASSKEY_RP = 'localhost'
+RISK_RADIUS_KM = float(os.environ.get('SECURESHOP_RISK_RADIUS_KM', '50'))
+if not 0 < RISK_RADIUS_KM <= 20_000:
+    raise ValueError('Invalid SECURESHOP_RISK_RADIUS_KM.')
+SAML_SETTINGS = None
 SESSION_AGE = 60 * 60 * 8
 MFA_PENDING_AGE = 5 * 60
 MFA_FAILURES_PER_LOCK = 5
@@ -96,6 +106,10 @@ def token_hash(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
+def passkey_origin():
+    return 'http://localhost:' + str(PORT)
+
+
 def authenticator_qr(secret, account_email):
     """Render the TOTP provisioning URI locally; never contact a QR web service."""
     issuer = 'SecureShop Cafe'
@@ -114,10 +128,7 @@ def authenticator_qr(secret, account_email):
 
 
 def send_mail(to, subject, body):
-    """Deliver an out-of-band message via Gmail SMTP_SSL. When credentials
-    are unset or the send fails, the message is printed to the server
-    terminal instead, so a zero-config demo keeps working. Never call this
-    for content that also appears in an HTTP response."""
+    """Send mail over verified TLS or use the explicit unconfigured dev outbox."""
     if not (SMTP_USER and SMTP_PASS):
         print('DEV OUTBOX to %s — %s\n%s' % (to, subject, body), flush=True)
         return False
@@ -127,24 +138,18 @@ def send_mail(to, subject, body):
     msg['Subject'] = subject
     msg.set_content(body)
     try:
-        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10) as s:
+        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=10, context=ssl.create_default_context()) as s:
             s.login(SMTP_USER, SMTP_PASS)
             s.send_message(msg)
         return True
-    except (OSError, smtplib.SMTPException) as exc:
-        print('MAIL SEND FAILED to %s: %s\n%s' % (to, exc, body), flush=True)
+    except (OSError, smtplib.SMTPException):
+        print('SMTP delivery failed. Check the mail relay configuration.', flush=True)
         return False
 
 
 def ip_budget(conn, bucket, ip, limit=10, window=600):
     """Fixed-window per-IP throttle for unauthenticated write endpoints."""
-    key = token_hash(bucket + '|' + ip)
-    cutoff = int(time.time()) - window
-    conn.execute('DELETE FROM login_attempts WHERE at<?', (cutoff,))
-    if conn.execute('SELECT COUNT(*) AS n FROM login_attempts WHERE key_hash=? AND at>?', (key, cutoff)).fetchone()['n'] >= limit:
-        return False
-    conn.execute('INSERT INTO login_attempts(key_hash,at) VALUES(?,?)', (key, int(time.time())))
-    return True
+    return reserve_attempt(conn, token_hash(bucket + '|' + ip), limit, window)
 
 
 def reserve_attempt(conn, key, limit=5, window=600):
@@ -165,7 +170,7 @@ def reserve_attempt(conn, key, limit=5, window=600):
 def mfa_lock_seconds(failures):
     if failures % MFA_FAILURES_PER_LOCK:
         return 0
-    level = max(0, failures // MFA_FAILURES_PER_LOCK - 1)
+    level = min(4, max(0, failures // MFA_FAILURES_PER_LOCK - 1))
     return min(MFA_LOCK_MAX, MFA_LOCK_BASE * (2 ** level))
 
 
@@ -175,7 +180,8 @@ def issue_recovery_codes(conn, user_id):
     conn.execute('DELETE FROM recovery_codes WHERE user_id=?', (user_id,))
     codes = []
     for _ in range(8):
-        code = secrets.token_hex(2).upper() + '-' + secrets.token_hex(2).upper()
+        groups = [secrets.token_hex(3).upper() for _ in range(4)]
+        code = '-'.join(groups)
         conn.execute('INSERT INTO recovery_codes(user_id,code_hash) VALUES(?,?)',
                      (user_id, token_hash(code)))
         codes.append(code)
@@ -186,7 +192,7 @@ def verify_mfa_code(conn, user_id, supplied):
     """Return (ok, used_recovery, totp_step). A matching recovery digest is
     deleted inside the caller's transaction so codes are single-use."""
     current = conn.execute('SELECT totp_secret,totp_last_step FROM users WHERE id=?', (user_id,)).fetchone()
-    if re.fullmatch(r'[A-F0-9]{4}-[A-F0-9]{4}', supplied):
+    if re.fullmatch(r'(?:[A-F0-9]{4}-[A-F0-9]{4}|[A-F0-9]{6}(?:-[A-F0-9]{6}){3})', supplied):
         ok = conn.execute('DELETE FROM recovery_codes WHERE user_id=? AND code_hash=?',
                           (user_id, token_hash(supplied))).rowcount == 1
         return ok, True, None
@@ -221,6 +227,7 @@ def audit_event(conn, event, actor_id=None, target_type=None, target_id=None):
         'admin_product_changed', 'admin_coupon_changed', 'admin_user_changed',
         'behavior_enrolled', 'behavior_anomaly', 'passkey_registered', 'passkey_rejected',
         'passkey_verified', 'risk_location_denied', 'risk_time_denied',
+        'saml_started', 'saml_rejected', 'saml_verified', 'authorization_demo_share',
     }
     if event not in allowed:
         raise ValueError('Unknown audit event')
@@ -322,6 +329,23 @@ def init_db():
         CREATE TABLE IF NOT EXISTS recovery_codes (
             user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             code_hash TEXT PRIMARY KEY);
+        CREATE INDEX IF NOT EXISTS idx_newsletter_coupon ON newsletters(coupon_id);
+        CREATE TABLE IF NOT EXISTS authorization_demo_grants (
+            admin_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            record_id TEXT NOT NULL, reader_id INTEGER NOT NULL,
+            PRIMARY KEY(admin_id, record_id, reader_id));
+        CREATE TABLE IF NOT EXISTS saml_links (
+            issuer TEXT NOT NULL, subject TEXT NOT NULL,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            PRIMARY KEY(issuer, subject), UNIQUE(issuer, user_id));
+        CREATE TABLE IF NOT EXISTS saml_flows (
+            session_hash TEXT PRIMARY KEY REFERENCES sessions(id_hash) ON DELETE CASCADE,
+            browser_hash TEXT NOT NULL UNIQUE, relay_hash TEXT NOT NULL,
+            request_id TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS saml_assertions (
+            issuer TEXT NOT NULL, assertion_id_hash TEXT NOT NULL, expires_at INTEGER NOT NULL,
+            PRIMARY KEY(issuer, assertion_id_hash));
+        CREATE INDEX IF NOT EXISTS idx_saml_assertions_expiry ON saml_assertions(expires_at);
 
         ''')
         # Non-destructive migration for databases created before Location and time policy support.
@@ -357,7 +381,7 @@ def init_db():
 CSS = r"""
 
 :root{--cream:#faf6f0;--paper:#fffdfa;--coffee:#3d2b24;--brown:#5a3b2b;--muted:#806e60;--caramel:#b77746;--line:#e9e0d5;--green:#426352;--shadow:0 15px 46px rgba(65,42,28,.07)}
-*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--cream);color:var(--coffee);font:15px/1.6 'DM Sans',system-ui,-apple-system,Arial,sans-serif}a{color:inherit}header{background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:15}nav{max-width:1210px;min-height:82px;margin:auto;padding:12px 24px;display:flex;align-items:center;gap:22px;flex-wrap:wrap}nav a{text-decoration:none;font-size:13px;font-weight:700;color:#59483c;transition:color .2s}nav a:hover{color:var(--caramel)}nav .brand{display:flex;align-items:center;gap:9px;font-family:'Playfair Display',Georgia,serif;font-size:25px;font-weight:700;margin-right:auto;color:var(--coffee);white-space:nowrap}nav .brand .brand-mark{display:grid;place-items:center;background:#efe0cc;color:var(--coffee);border-radius:14px;width:44px;height:44px;font:26px system-ui}nav .nav-links{display:flex;align-items:center;gap:22px;flex-wrap:wrap}.nav-cta{border:1px solid var(--line);border-radius:100px;padding:9px 17px}.nav-cta:hover{border-color:var(--caramel)}nav form.inline button{background:transparent;border:1px solid var(--line);border-radius:100px;padding:8px 15px;color:var(--brown);margin:0}main{max-width:1210px;margin:36px auto 60px;padding:0 24px;min-height:60vh}h1,h2,h3{color:var(--coffee)}h1,h2{font-family:'Playfair Display',Georgia,serif}h1{font-size:clamp(30px,4vw,46px);margin:0 0 24px;line-height:1.2}h2{font-size:29px;margin:10px 0 15px}h3{font-size:19px;line-height:1.3}.panel{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:26px;margin:0 0 23px;box-shadow:var(--shadow)}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}.product{background:var(--paper);border:1px solid var(--line);border-radius:21px;overflow:hidden;box-shadow:0 12px 28px rgba(61,43,36,.045);transition:transform .18s,box-shadow .18s;display:flex;flex-direction:column}.product:hover{transform:translateY(-5px);box-shadow:0 18px 38px rgba(61,43,36,.13)}.product h3{font-family:'Playfair Display',Georgia,serif;font-size:21px;margin:6px 0}.product h3 a{text-decoration:none}.product p{color:var(--muted);font-size:13px;margin:7px 0 12px;min-height:60px}.product-copy{padding:18px 19px 19px;display:flex;flex-direction:column;flex:1}.product-topline,.product-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}.product-bottom{margin-top:auto;padding-top:15px}.product-bottom strong{font-size:21px;color:var(--brown)}.tag{display:inline-flex;border-radius:100px;padding:4px 10px;background:#f4e8d8;color:#986439;font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}.product-media{display:grid;place-items:center;position:relative;height:207px;overflow:hidden;background:linear-gradient(140deg,#e9dac8,#c6a98c)}.product-media::before{content:'';width:220px;height:220px;position:absolute;right:-65px;top:-95px;border:35px solid rgba(255,255,255,.17);border-radius:100%}.product-media::after{content:'';width:160px;height:70px;position:absolute;bottom:-46px;left:-12px;background:rgba(255,255,255,.14);border-radius:50%}.product-media .art{font:96px/1 system-ui;z-index:1;filter:drop-shadow(0 15px 11px rgba(60,31,16,.18));transform:rotate(-9deg)}.product-media.iced{background:linear-gradient(145deg,#e4d7c8,#b2c2b4)}.product-media.bakery{background:linear-gradient(145deg,#f5deb7,#c48b61)}.product-media.matcha{background:linear-gradient(145deg,#dbe4cc,#9eb487)}.product-media.chocolate{background:linear-gradient(145deg,#d3b09a,#9c7162)}.product-media.hot{background:linear-gradient(145deg,#eedcc6,#be9477)}.product-media.detail-art{height:430px;border-radius:22px}.product-media.detail-art .art{font-size:180px}.hero{background:#e8d9c7;border-radius:28px;min-height:355px;display:grid;grid-template-columns:1.15fr .85fr;align-items:center;overflow:hidden;position:relative;margin-bottom:38px;padding:36px 54px}.hero:after{content:'';position:absolute;width:330px;height:330px;border:70px solid rgba(255,255,255,.12);border-radius:50%;right:-60px;top:-145px;pointer-events:none}.eyebrow{font-size:11px;letter-spacing:.19em;text-transform:uppercase;color:#8e5b39;font-weight:800}.hero h1{font-size:clamp(38px,5.5vw,69px);line-height:1.04;margin:14px 0 20px;max-width:610px}.hero p{max-width:460px;color:#6e5140;font-size:16px;margin:0 0 25px}.hero-illustration{min-height:270px;display:grid;place-items:center;position:relative;isolation:isolate}.hero-circle{position:absolute;width:275px;height:275px;border-radius:50%;background:linear-gradient(145deg,#e9c29b,#b27b54);z-index:-1;box-shadow:0 25px 45px #67402b30}.hero-cup{font:200px/1 system-ui;filter:drop-shadow(0 22px 16px #68452d40);transform:rotate(-9deg)}.hero-note{position:absolute;background:var(--paper);padding:8px 14px;border-radius:15px;box-shadow:var(--shadow);font-size:12px;font-weight:800;bottom:18px;right:0;transform:rotate(6deg)}.hero-buttons{display:flex;gap:12px;flex-wrap:wrap}.btn,button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:700 13px 'DM Sans',system-ui;letter-spacing:.01em;padding:11px 19px;background:var(--brown);color:#fff;border:1px solid transparent;border-radius:100px;text-decoration:none;cursor:pointer;transition:background .18s,transform .18s}.btn:hover,button:hover{background:#805639;transform:translateY(-1px)}.btn.light{background:#fff7ee;color:var(--brown);border-color:#d2bba4}.btn.light:hover{background:#fff}.btn.small{padding:9px 13px;font-size:12px}.section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 21px}.section-heading h2{margin:0}.section-heading p{color:var(--muted);margin:6px 0 0}.filters{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 26px}.filter{display:inline-block;padding:10px 19px;background:#fffaf4;border:1px solid var(--line);border-radius:100px;text-decoration:none;font-size:13px;font-weight:800;color:#715747}.filter:hover,.filter.active{background:var(--brown);color:#fff;border-color:var(--brown)}.search-panel{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:10px;display:flex;align-items:center;gap:9px;max-width:380px}.search-panel input{border:0;box-shadow:none;outline:none;margin:0;padding:9px}.search-panel button{white-space:nowrap}.catalog-controls{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}.empty-state{text-align:center;background:var(--paper);border:1px dashed #d6c3b4;border-radius:18px;padding:48px;grid-column:1/-1}.empty-state .icon{font-size:54px}.newsletter-banner{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:center;background:#3f594b;color:#fff;border-radius:25px;padding:33px 42px;margin-top:45px}.newsletter-banner h2{color:white;margin:6px 0}.newsletter-banner p{color:#dae2d8;margin:0}.newsletter-banner .btn{background:#f1e0c8;color:#3e3029}.detail-layout{display:grid;grid-template-columns:1fr 1fr;gap:34px;align-items:start}.detail-info{padding:20px 3px}.detail-info h1{font-size:51px;margin:17px 0}.detail-info p{font-size:17px;color:var(--muted)}.detail-price{font-size:31px;font-weight:800;color:var(--brown);margin:17px 0}.stock-note{color:var(--green);font-weight:700}.detail-info form{max-width:240px}form{margin:12px 0}label{display:block;font-weight:700;margin:14px 0 6px;color:#53463c;font-size:13px}input,textarea,select{font:inherit;color:var(--coffee);background:#fff;border:1px solid #d9cbbf;border-radius:11px;padding:11px 12px;max-width:100%;width:100%}input:focus,textarea:focus,select:focus{outline:2px solid #bc916e80;border-color:#bb906d}.inline{display:inline}.inline button{margin:0}table{border-collapse:collapse;width:100%;background:transparent}td,th{padding:14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{color:#7f6c5e;font-size:12px;text-transform:uppercase;letter-spacing:.08em}.notice{background:#ecf6ed;border:1px solid #c4deca;padding:14px 17px;border-radius:12px;margin-bottom:16px;color:#326747}.error{background:#fff0ef;border:1px solid #edc1bb;padding:14px;border-radius:12px;color:#9e382c}small{color:var(--muted)}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.actions input{width:95px}.muted{color:var(--muted)}footer{background:#30251f;color:#e4d6c8;padding:30px 24px;text-align:center;font-size:12px}.page-caption{color:var(--muted);margin:-12px 0 26px}.breadcrumbs{font-size:13px;color:#8b7160;margin-bottom:16px}.breadcrumbs a{text-decoration:none;color:var(--brown)}.form-narrow{max-width:650px;margin:0 auto}.feature-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:25px 0 48px}.feature{background:#fffaf5;border:1px solid var(--line);padding:15px 20px;border-radius:16px;display:flex;gap:12px;align-items:center;font-size:13px;font-weight:700}.feature .feature-icon{font-size:25px}.auth-intro{margin-bottom:15px;color:var(--muted)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--cream);color:var(--coffee);font:15px/1.6 'DM Sans',system-ui,-apple-system,Arial,sans-serif}a{color:inherit}header{background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:15}nav{max-width:1210px;min-height:82px;margin:auto;padding:12px 24px;display:flex;align-items:center;gap:22px;flex-wrap:wrap}nav a{text-decoration:none;font-size:13px;font-weight:700;color:#59483c;transition:color .2s}nav a:hover{color:var(--caramel)}nav .brand{display:flex;align-items:center;gap:9px;font-family:'Playfair Display',Georgia,serif;font-size:25px;font-weight:700;margin-right:auto;color:var(--coffee);white-space:nowrap}nav .brand .brand-mark{display:grid;place-items:center;background:#efe0cc;color:var(--coffee);border-radius:14px;width:44px;height:44px;font:26px system-ui}nav .nav-links{display:flex;align-items:center;gap:22px;flex-wrap:wrap}.nav-cta{border:1px solid var(--line);border-radius:100px;padding:9px 17px}.nav-cta:hover{border-color:var(--caramel)}nav form.inline button{background:transparent;border:1px solid var(--line);border-radius:100px;padding:8px 15px;color:var(--brown);margin:0}main{max-width:1210px;margin:36px auto 60px;padding:0 24px;min-height:60vh}h1,h2,h3{color:var(--coffee)}h1,h2{font-family:'Playfair Display',Georgia,serif}h1{font-size:clamp(30px,4vw,46px);margin:0 0 24px;line-height:1.2}h2{font-size:29px;margin:10px 0 15px}h3{font-size:19px;line-height:1.3}.panel{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:26px;margin:0 0 23px;box-shadow:var(--shadow)}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px}.product{background:var(--paper);border:1px solid var(--line);border-radius:21px;overflow:hidden;box-shadow:0 12px 28px rgba(61,43,36,.045);transition:transform .18s,box-shadow .18s;display:flex;flex-direction:column}.product:hover{transform:translateY(-5px);box-shadow:0 18px 38px rgba(61,43,36,.13)}.product h3{font-family:'Playfair Display',Georgia,serif;font-size:21px;margin:6px 0}.product h3 a{text-decoration:none}.product p{color:var(--muted);font-size:13px;margin:7px 0 12px;min-height:60px}.product-copy{padding:18px 19px 19px;display:flex;flex-direction:column;flex:1}.product-topline,.product-bottom{display:flex;align-items:center;justify-content:space-between;gap:8px}.product-bottom{margin-top:auto;padding-top:15px}.product-bottom strong{font-size:21px;color:var(--brown)}.tag{display:inline-flex;border-radius:100px;padding:4px 10px;background:#f4e8d8;color:#986439;font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}.product-media{display:grid;place-items:center;position:relative;height:207px;overflow:hidden;background:linear-gradient(140deg,#e9dac8,#c6a98c)}.product-media::before{content:'';width:220px;height:220px;position:absolute;right:-65px;top:-95px;border:35px solid rgba(255,255,255,.17);border-radius:100%}.product-media::after{content:'';width:160px;height:70px;position:absolute;bottom:-46px;left:-12px;background:rgba(255,255,255,.14);border-radius:50%}.product-media .art{font:96px/1 system-ui;z-index:1;filter:drop-shadow(0 15px 11px rgba(60,31,16,.18));transform:rotate(-9deg)}.product-media.iced{background:linear-gradient(145deg,#e4d7c8,#b2c2b4)}.product-media.bakery{background:linear-gradient(145deg,#f5deb7,#c48b61)}.product-media.matcha{background:linear-gradient(145deg,#dbe4cc,#9eb487)}.product-media.chocolate{background:linear-gradient(145deg,#d3b09a,#9c7162)}.product-media.hot{background:linear-gradient(145deg,#eedcc6,#be9477)}.product-media.detail-art{height:430px;border-radius:22px}.product-media.detail-art .art{font-size:180px}.hero{background:#e8d9c7;border-radius:28px;min-height:355px;display:grid;grid-template-columns:1.15fr .85fr;align-items:center;overflow:hidden;position:relative;margin-bottom:38px;padding:36px 54px}.hero:after{content:'';position:absolute;width:330px;height:330px;border:70px solid rgba(255,255,255,.12);border-radius:50%;right:-60px;top:-145px;pointer-events:none}.eyebrow{font-size:11px;letter-spacing:.19em;text-transform:uppercase;color:#8e5b39;font-weight:800}.hero h1{font-size:clamp(38px,5.5vw,69px);line-height:1.04;margin:14px 0 20px;max-width:610px}.hero p{max-width:460px;color:#6e5140;font-size:16px;margin:0 0 25px}.hero-illustration{min-height:270px;display:grid;place-items:center;position:relative;isolation:isolate}.hero-circle{position:absolute;width:275px;height:275px;border-radius:50%;background:linear-gradient(145deg,#e9c29b,#b27b54);z-index:-1;box-shadow:0 25px 45px #67402b30}.hero-cup{font:200px/1 system-ui;filter:drop-shadow(0 22px 16px #68452d40);transform:rotate(-9deg)}.hero-note{position:absolute;background:var(--paper);padding:8px 14px;border-radius:15px;box-shadow:var(--shadow);font-size:12px;font-weight:800;bottom:18px;right:0;transform:rotate(6deg)}.hero-buttons{display:flex;gap:12px;flex-wrap:wrap}.btn,button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:700 13px 'DM Sans',system-ui;letter-spacing:.01em;padding:11px 19px;background:var(--brown);color:#fff;border:1px solid transparent;border-radius:100px;text-decoration:none;cursor:pointer;transition:background .18s,transform .18s}.btn:hover,button:hover{background:#805639;transform:translateY(-1px)}.btn.light{background:#fff7ee;color:var(--brown);border-color:#d2bba4}.btn.light:hover{background:#fff}.btn.small{padding:9px 13px;font-size:12px}.section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:0 0 21px}.section-heading h2{margin:0}.section-heading p{color:var(--muted);margin:6px 0 0}.filters{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0 26px}.filter{display:inline-block;padding:10px 19px;background:#fffaf4;border:1px solid var(--line);border-radius:100px;text-decoration:none;font-size:13px;font-weight:800;color:#715747}.filter:hover,.filter.active{background:var(--brown);color:#fff;border-color:var(--brown)}.search-panel{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:10px;display:flex;align-items:center;gap:9px;max-width:380px}.search-panel input{border:0;box-shadow:none;outline:none;margin:0;padding:9px}.search-panel button{white-space:nowrap}.catalog-controls{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}.empty-state{text-align:center;background:var(--paper);border:1px dashed #d6c3b4;border-radius:18px;padding:48px;grid-column:1/-1}.empty-state .icon{font-size:54px}.newsletter-banner{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:center;background:#3f594b;color:#fff;border-radius:25px;padding:33px 42px;margin-top:45px}.newsletter-banner h2{color:white;margin:6px 0}.newsletter-banner p{color:#dae2d8;margin:0}.newsletter-banner .btn{background:#f1e0c8;color:#3e3029}.detail-layout{display:grid;grid-template-columns:1fr 1fr;gap:34px;align-items:start}.detail-info{padding:20px 3px}.detail-info h1{font-size:51px;margin:17px 0}.detail-info p{font-size:17px;color:var(--muted)}.detail-price{font-size:31px;font-weight:800;color:var(--brown);margin:17px 0}.newsletter-banner .eyebrow{color:#ebd2b4}.audit-table{overflow-x:auto}.stock-note{color:var(--green);font-weight:700}.detail-info form{max-width:240px}form{margin:12px 0}label{display:block;font-weight:700;margin:14px 0 6px;color:#53463c;font-size:13px}input,textarea,select{font:inherit;color:var(--coffee);background:#fff;border:1px solid #d9cbbf;border-radius:11px;padding:11px 12px;max-width:100%;width:100%}input:focus,textarea:focus,select:focus{outline:2px solid #bc916e80;border-color:#bb906d}.inline{display:inline}.inline button{margin:0}table{border-collapse:collapse;width:100%;background:transparent}td,th{padding:14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}th{color:#7f6c5e;font-size:12px;text-transform:uppercase;letter-spacing:.08em}.notice{background:#ecf6ed;border:1px solid #c4deca;padding:14px 17px;border-radius:12px;margin-bottom:16px;color:#326747}.error{background:#fff0ef;border:1px solid #edc1bb;padding:14px;border-radius:12px;color:#9e382c}small{color:var(--muted)}.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.actions input{width:95px}.muted{color:var(--muted)}footer{background:#30251f;color:#e4d6c8;padding:30px 24px;text-align:center;font-size:12px}.page-caption{color:var(--muted);margin:-12px 0 26px}.breadcrumbs{font-size:13px;color:#8b7160;margin-bottom:16px}.breadcrumbs a{text-decoration:none;color:var(--brown)}.form-narrow{max-width:650px;margin:0 auto}.feature-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:25px 0 48px}.feature{background:#fffaf5;border:1px solid var(--line);padding:15px 20px;border-radius:16px;display:flex;gap:12px;align-items:center;font-size:13px;font-weight:700}.feature .feature-icon{font-size:25px}.auth-intro{margin-bottom:15px;color:var(--muted)}
 @media(max-width:1100px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}nav{gap:14px}nav .nav-links{gap:13px}}@media(max-width:760px){main{padding:0 16px;margin-top:22px}nav{padding:10px 16px;min-height:70px}nav .nav-links{gap:12px}nav a{font-size:12px}.hero{grid-template-columns:1fr;padding:30px 25px}.hero h1{font-size:45px}.hero-illustration{min-height:230px}.hero-cup{font-size:170px}.hero-circle{width:200px;height:200px}.hero-note{right:20px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.product-media{height:170px}.product-media .art{font-size:76px}.product-copy{padding:13px}.product h3{font-size:19px}.product p{min-height:75px}.detail-layout,.newsletter-banner{grid-template-columns:1fr}.detail-info h1{font-size:39px}.feature-strip{grid-template-columns:1fr}.catalog-controls{align-items:stretch}.search-panel{max-width:none}.panel{padding:18px}table{display:block;overflow-x:auto}}@media(max-width:390px){.grid{grid-template-columns:1fr}.product p{min-height:0}nav .nav-links{gap:8px}.hero h1{font-size:38px}}
 """
 
@@ -390,41 +414,47 @@ class App(BaseHTTPRequestHandler):
     sys_version = ''
 
     def log_message(self, fmt, *args):
-        # Avoid logging token-bearing query strings / sensitive form fields.
-        print('%s - %s %s' % (self.address_string(), self.command, urllib.parse.urlsplit(self.path).path))
+        # Log method, status and peer only. URLs can contain confirmation tokens.
+        status = args[1] if fmt == '"%s" %s %s' else '-'
+        print('%s - %s %s' % (self.address_string(), self.command, status))
 
-    def send_html(self, status, content, extra_headers=None):
-        content = content.encode('utf-8')
-        self.send_response(status)
-        self.send_header('Content-Type', 'text/html; charset=utf-8')
-        self.send_header('Content-Length', str(len(content)))
+    def end_headers(self):
+        for cookie in getattr(self, 'initial_session_cookies', ()):
+            self.send_header('Set-Cookie', cookie)
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('X-Frame-Options', 'DENY')
         self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+        self.send_header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), '
+                         'publickey-credentials-create=(self), publickey-credentials-get=(self)')
+        form_target = getattr(self, 'saml_form_target', '')
+        self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self'; connect-src 'self'; "
+                         "style-src 'self'; img-src data:; form-action 'self'" + form_target +
+                         "; base-uri 'none'; frame-ancestors 'none'")
         self.send_header('Cache-Control', 'no-store')
         if os.environ.get('SECURESHOP_HTTPS') == '1':
             self.send_header('Strict-Transport-Security', 'max-age=31536000')
-        for k, v in (extra_headers or []):
-            self.send_header(k, v)
+        super().end_headers()
+
+    def send_content(self, status, content_type, content, headers=()):
+        self.send_response(status)
+        self.send_header('Content-Type', content_type)
+        self.send_header('Content-Length', str(len(content)))
+        for name, value in headers:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(content)
 
+    def send_html(self, status, content, extra_headers=None):
+        self.send_content(status, 'text/html; charset=utf-8', content.encode('utf-8'), extra_headers or ())
+
     def send_json(self, status, item, cookies=None):
         raw = json.dumps(item, separators=(',', ':')).encode('utf-8')
-        self.send_response(status)
-        self.send_header('Content-Type', 'application/json; charset=utf-8')
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('Content-Length', str(len(raw)))
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        for cookie in (cookies or []): self.send_header('Set-Cookie',cookie)
-        self.end_headers()
-        self.wfile.write(raw)
+        self.send_content(status, 'application/json; charset=utf-8', raw,
+                          [('Set-Cookie', cookie) for cookie in (cookies or ())])
 
     def redirect(self, path, cookies=None):
         self.send_response(303)
         self.send_header('Location', path)
-        self.send_header('Cache-Control', 'no-store')
         for cookie in (cookies or []):
             self.send_header('Set-Cookie', cookie)
         self.send_header('Content-Length', '0')
@@ -436,13 +466,17 @@ class App(BaseHTTPRequestHandler):
             flags += '; Secure'
         return 'sid=' + token + flags
 
-    def get_session(self, c):
+    def cookie_value(self, name):
         raw = self.headers.get('Cookie', '')[:4096]
+        cookie = SimpleCookie()
         try:
-            cookie = SimpleCookie(); cookie.load(raw)
-            sid = cookie['sid'].value if 'sid' in cookie else ''
-        except Exception:
-            sid = ''
+            cookie.load(raw)
+        except (ValueError, TypeError):
+            return ''
+        return cookie[name].value if name in cookie else ''
+
+    def get_session(self, c):
+        sid = self.cookie_value('sid')
         session = c.execute('SELECT * FROM sessions WHERE id_hash=? AND expires_at>?', (token_hash(sid), int(time.time()))).fetchone() if sid else None
         if session:
             self.sid_hash = session['id_hash']
@@ -465,6 +499,7 @@ class App(BaseHTTPRequestHandler):
         token = secrets.token_urlsafe(32)
         self.sid_hash = token_hash(token)
         self.csrf = secrets.token_urlsafe(32)
+        self.pending_user_id = pending_user_id
         age = MFA_PENDING_AGE if (pending_user_id or pending_passkey_id) else SESSION_AGE
         self.pending_passkey_id = pending_passkey_id
         c.execute('INSERT INTO sessions(id_hash,user_id,csrf,expires_at,pending_user_id,pending_passkey_id) VALUES(?,?,?,?,?,?)',
@@ -475,7 +510,7 @@ class App(BaseHTTPRequestHandler):
         return '<input type="hidden" name="csrf" value="' + escape(self.csrf) + '">'
 
     def page(self, title, body, alert='', error=False, home=False):
-        user = self.user
+        user = getattr(self, 'user', None)
         menu = '<a href="/">Menu</a>'
         if user:
             menu += '<a href="/cart">Your cart</a><a href="/orders">Orders</a><a href="/account">Account</a>'
@@ -506,58 +541,79 @@ class App(BaseHTTPRequestHandler):
     def must_admin(self):
         if not self.must_login():
             return False
-        if self.user['role'] != 'admin':
+        if not authorization.permits(self.principal(), 'shop.manage'):
             with db() as ac: audit_event(ac, 'admin_denied', self.user['id'])
             self.error(403, 'Access denied.')
             return False
         return True
 
-    def parse_post(self):
-        if 'application/x-www-form-urlencoded' not in self.headers.get('Content-Type', ''):
+    def principal(self):
+        return authorization.Principal(self.user['id'], self.user['role'])
+
+    def parse_form(self, max_body=MAX_BODY, max_fields=32):
+        types = self.headers.get_all('Content-Type', [])
+        if len(types) != 1 or self.headers.get_content_type() != 'application/x-www-form-urlencoded':
             raise ValueError('Unsupported form type.')
-        try:
-            length = int(self.headers.get('Content-Length', '0'))
-        except ValueError:
-            raise ValueError('Invalid body length.')
-        if length <= 0 or length > MAX_BODY:
+        lengths = self.headers.get_all('Content-Length', [])
+        if (len(lengths) != 1 or not re.fullmatch(r'[0-9]{1,7}', lengths[0]) or
+                self.headers.get('Transfer-Encoding') is not None):
+            raise ValueError('Invalid body framing.')
+        length = int(lengths[0])
+        if not 0 < length <= max_body:
             raise ValueError('Invalid form size.')
-        parsed = urllib.parse.parse_qs(self.rfile.read(length).decode('utf-8'), keep_blank_values=True, max_num_fields=32)
-        if any(len(v) != 1 for v in parsed.values()):
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError('Incomplete form.')
+        parsed = urllib.parse.parse_qs(raw.decode('utf-8'), keep_blank_values=True,
+                                      errors='strict', max_num_fields=max_fields)
+        if any(len(values) != 1 for values in parsed.values()):
             raise ValueError('Duplicate form field.')
-        d = {k:v[0] for k,v in parsed.items()}
-        if not hmac.compare_digest(d.get('csrf', ''), self.csrf):
+        return {name: values[0] for name, values in parsed.items()}
+
+    def parse_post(self):
+        fields = self.parse_form()
+        if not hmac.compare_digest(fields.get('csrf', '').encode(), self.csrf.encode()):
             raise PermissionError('Invalid CSRF token.')
-        return d
+        return fields
+
+    def request_url(self):
+        if not self.path.startswith('/') or self.path.startswith('//') or '\\' in self.path:
+            raise ValueError('Invalid request target.')
+        url = urllib.parse.urlsplit(self.path)
+        if url.scheme or url.netloc or url.fragment:
+            raise ValueError('Invalid request target.')
+        return url
 
     def do_GET(self):
-        url = urllib.parse.urlsplit(self.path)
+        try:
+            url = self.request_url()
+            query = urllib.parse.parse_qs(url.query, keep_blank_values=True, errors='strict', max_num_fields=16)
+            if any(len(values) != 1 for values in query.values()):
+                raise ValueError('Duplicate query field.')
+        except ValueError:
+            return self.error(400, 'Invalid request parameters.')
         path = url.path
         if path == '/static/security.js':
-            data = (BASE/'security.js').read_bytes()
-            self.send_response(200); self.send_header('Content-Type', 'application/javascript; charset=utf-8')
-            self.send_header('Content-Length', str(len(data)));self.send_header('Cache-Control','no-store')
-            self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(data)
-            return
+            return self.send_content(200, 'application/javascript; charset=utf-8', (BASE / 'security.js').read_bytes())
         if path == '/static/style.css':
-            data = CSS.encode()
-            self.send_response(200); self.send_header('Content-Type','text/css; charset=utf-8')
-            self.send_header('Content-Length',str(len(data)))
-            self.send_header('X-Content-Type-Options','nosniff')
-            self.end_headers();self.wfile.write(data)
-            return
+            return self.send_content(200, 'text/css; charset=utf-8', CSS.encode())
+        if path == '/saml/metadata':
+            if SAML_SETTINGS is None:
+                return self.error(404, 'SAML is unavailable.')
+            return self.send_content(200, 'application/samlmetadata+xml', saml_security.metadata(SAML_SETTINGS))
         try:
             with db() as c:
-                cookies = self.get_session(c)
-                if cookies:
-                    self.redirect('/' if path == '/' else self.path, cookies)
-                    return
-                self.route_get(c, path, urllib.parse.parse_qs(url.query))
+                self.initial_session_cookies = self.get_session(c)
+                self.route_get(c, path, query)
         except (sqlite3.Error, OSError):
             self.error(500, 'An internal error occurred.')
 
     def do_POST(self):
         try:
+            path = self.request_url().path
             with db() as c:
+                if path == '/saml/acs':
+                    return self.saml_consume(c)
                 cookies = self.get_session(c)
                 if cookies:
                     self.error(403, 'Please reload the page and try again.')
@@ -571,7 +627,7 @@ class App(BaseHTTPRequestHandler):
                 except (ValueError, UnicodeDecodeError):
                     self.error(400, 'Invalid form submission.')
                     return
-                self.route_post(c, urllib.parse.urlsplit(self.path).path, data)
+                self.route_post(c, path, data)
         except (sqlite3.Error, OSError):
             self.error(500, 'An internal error occurred.')
         except ValueError as exc:
@@ -613,12 +669,14 @@ class App(BaseHTTPRequestHandler):
             if not products:
                 cards += '<div class="empty-state"><div class="icon">☕</div><h3>No drinks found</h3><p>Try another search or category.</p><a class="btn" href="/#menu">See all goodies</a></div>'
             cards += '</div>'
-            newsletter = ('<section class="newsletter-banner"><div><span class="eyebrow" style="color:#ebd2b4">A LITTLE TREAT</span>'
+            newsletter = ('<section class="newsletter-banner"><div><span class="eyebrow">A LITTLE TREAT</span>'
                           '<h2>Good coffee. Better rewards.</h2><p>Join our newsletter for your own one-time 10% off coupon.</p></div>'
                           '<div><a href="/newsletter" class="btn">Grab your coupon →</a></div></section>')
             self.send_html(200, self.page('Our Menu', hero + features + search + categories + cards + newsletter, home=True))
-        elif path.startswith('/product/'):
-            pid = positive_int(path.split('/')[-1], 10**9)
+        elif re.fullmatch(r'/product/[1-9][0-9]{0,9}', path):
+            pid = int(path.rsplit('/', 1)[1])
+            if pid > 10**9:
+                return self.error(404, 'Product not found.')
             p = c.execute('SELECT * FROM products WHERE id=? AND active=1', (pid,)).fetchone()
             if not p: return self.error(404, 'Product not found.')
             form = ('<form method="post" action="/cart/add">' + self.csrf_field() + '<input type="hidden" name="product_id" value="' + str(pid) + '">'
@@ -635,7 +693,7 @@ class App(BaseHTTPRequestHandler):
             if not self.pending_passkey_id or self.user:
                 return self.error(403,'No pending passkey login.')
             body=('<div class="panel"><p>Enhanced passkey sign-in: verify your passkey, Cairo local time [08:00,22:00), '
-                  'and browser-reported location within 50 km of the demo home coordinates. '
+                  f'and browser-reported location within {RISK_RADIUS_KM:g} km of the demo home coordinates. '
                   'Location can be spoofed and is not an independent authentication factor.</p>'
                   '<form id="passkey-check-form" data-login="1">'+self.csrf_field()+
                   '<button type="submit">Verify passkey and finish login</button></form>'
@@ -653,9 +711,9 @@ class App(BaseHTTPRequestHandler):
                        '<p><a class="btn" href="/security/behavior">Enroll typing rhythm</a></p>'
                        '<p><strong>Passkey registration (localhost / supported browser)</strong></p>'
                        '<form id="passkey-register-form">'+self.csrf_field()+
-                       '<label>Confirm your account password</label><input name="password" type="password" required autocomplete="current-password">'
+                       '<label for="passkey-password">Confirm your account password</label><input id="passkey-password" name="password" type="password" required autocomplete="current-password">'
                        '<button type="submit">Register this device passkey</button></form>'
-                       '<hr><p>Identity risk assessment: verify passkey signature, browser-reported location within 50 km of enrolled home, and server-side Cairo hour [08:00,22:00).</p>'
+                       f'<hr><p>Identity risk assessment: verify the passkey signature, a location within {RISK_RADIUS_KM:g} km of the demo home, and Cairo hours 08:00–21:59.</p>'
                        '<p><strong>Demo home:</strong> Cairo (30.0444, 31.2357). Browser coordinates can be spoofed and are not an identity factor.</p>'
                        '<form id="passkey-check-form">'+self.csrf_field()+'<button type="submit">Run security risk assessment</button></form>'
                        '<div class="notice" id="security-result" role="status" aria-live="polite">Ready.</div></div>')
@@ -680,11 +738,16 @@ class App(BaseHTTPRequestHandler):
         elif path in ('/login','/register'):
             register = path == '/register'
             body = '<div class="panel"><form method="post" action="'+path+'">'+self.csrf_field()
-            if register: body += '<label>Name</label><input required name="name" maxlength="80">'
-            body += '<label>Email</label><input type="email" required name="email" maxlength="254"><label>Password</label><input type="password" required name="password" minlength="12">'
+            if register: body += '<label for="auth-name">Name</label><input id="auth-name" required name="name" maxlength="80">'
+            body += '<label for="auth-email">Email</label><input id="auth-email" type="email" required name="email" maxlength="254"><label for="auth-password">Password</label><input id="auth-password" type="password" required name="password" minlength="12">'
             if not register: body += '<input type="hidden" name="timing">'
             body += '<button>'+('Create account' if register else 'Login')+'</button></form></div>'
             if not register: body=body.replace('<form method="post" action="/login">','<form data-typing-form="1" method="post" action="/login">')
+            if not register and SAML_SETTINGS is not None and not self.user:
+                idp = urllib.parse.urlsplit(SAML_SETTINGS.sso_url)
+                self.saml_form_target = ' ' + idp.scheme + '://' + idp.netloc
+                body += ('<div class="panel"><form method="post" action="/saml/login">' + self.csrf_field() +
+                         '<button>Login with SAML</button></form></div>')
             self.send_html(200,self.page('Register' if register else 'Login',body))
         elif path == '/confirm':
             token = query.get('token', [''])[0]
@@ -698,9 +761,11 @@ class App(BaseHTTPRequestHandler):
                         c.execute('DELETE FROM pending_registrations WHERE email=?',(row['email'],))
                     else:
                         if existing:
-                            c.execute('DELETE FROM users WHERE id=?',(existing['id'],))
-                        c.execute('INSERT INTO users(email,display_name,password_hash,confirmed) VALUES(?,?,?,1)',
-                                  (row['email'],row['display_name'],row['password_hash']))
+                            c.execute('UPDATE users SET display_name=?,password_hash=?,confirmed=1 WHERE id=?',
+                                      (row['display_name'], row['password_hash'], existing['id']))
+                        else:
+                            c.execute('INSERT INTO users(email,display_name,password_hash,confirmed) VALUES(?,?,?,1)',
+                                      (row['email'], row['display_name'], row['password_hash']))
                         c.execute('DELETE FROM pending_registrations WHERE email=?',(row['email'],))
                 else:
                     legacy=c.execute('SELECT user_id FROM confirmations WHERE token_hash=? AND expires_at>?',(token_hash(token),now)).fetchone()
@@ -753,7 +818,7 @@ class App(BaseHTTPRequestHandler):
             rows = self.cart_rows(c)
             body = '<div class="panel"><table><tr><th>Product</th><th>Price</th><th>Quantity</th><th>Action</th></tr>'
             for r in rows:
-                body += '<tr><td>'+escape(r['name'])+'</td><td>'+money(r['price_cents'])+'</td><td>'+str(r['qty'])+'</td><td><form class="actions" method="post" action="/cart/update">'+self.csrf_field()+'<input type="hidden" name="product_id" value="'+str(r['product_id'])+'"><input type="number" name="qty" value="'+str(r['qty'])+'" min="0" max="100"><button>Update (0 removes)</button></form></td></tr>'
+                body += '<tr><td>'+escape(r['name'])+'</td><td>'+money(r['price_cents'])+'</td><td>'+str(r['qty'])+'</td><td><form class="actions" method="post" action="/cart/update">'+self.csrf_field()+'<input type="hidden" name="product_id" value="'+str(r['product_id'])+'"><input type="number" name="qty" aria-label="Quantity for '+escape(r['name'])+'" value="'+str(r['qty'])+'" min="0" max="100"><button>Update (0 removes)</button></form></td></tr>'
             body += '</table><p><strong>Subtotal: '+money(sum(r['price_cents']*r['qty'] for r in rows))+'</strong></p><a class="btn" href="/checkout">Checkout</a></div>'
             self.send_html(200,self.page('Shopping cart',body))
         elif path == '/checkout':
@@ -761,35 +826,43 @@ class App(BaseHTTPRequestHandler):
             rows = self.cart_rows(c)
             subtotal = sum(r['price_cents']*r['qty'] for r in rows)
             checkout_key = secrets.token_urlsafe(16)
-            body = '<div class="panel"><p>Subtotal: <strong>'+money(subtotal)+'</strong></p><p>Available store credit: '+money(self.user['credit_cents'])+'</p><form method="post" action="/checkout">'+self.csrf_field()+'<input type="hidden" name="key" value="'+checkout_key+'"><label>Coupon code (optional)</label><input name="coupon" maxlength="40"><button>Pay with store credit</button></form><p><small>Totals, discount, stock, and balance are verified on the server during checkout.</small></p></div>'
+            body = '<div class="panel"><p>Subtotal: <strong>'+money(subtotal)+'</strong></p><p>Available store credit: '+money(self.user['credit_cents'])+'</p><form method="post" action="/checkout">'+self.csrf_field()+'<input type="hidden" name="key" value="'+checkout_key+'"><label for="checkout-coupon">Coupon code (optional)</label><input id="checkout-coupon" name="coupon" maxlength="40"><button>Pay with store credit</button></form><p><small>Totals, discount, stock, and balance are verified on the server during checkout.</small></p></div>'
             self.send_html(200,self.page('Checkout',body))
         elif path == '/account':
             if not self.must_login(): return
             u = self.user
-            body = '<div class="panel"><p>Email: '+escape(u['email'])+'</p><p>Role: '+escape(u['role'])+'</p><p>Credit: '+money(u['credit_cents'])+'</p><p>MFA: '+('Enabled' if u['totp_secret'] else '<a href="/mfa/setup">Enable authenticator MFA</a>')+'</p><form action="/account" method="post">'+self.csrf_field()+'<label>Display name</label><input name="name" maxlength="80" value="'+escape(u['display_name'])+'"><button>Update profile</button></form></div>'
+            body = '<div class="panel"><p>Email: '+escape(u['email'])+'</p><p>Role: '+escape(u['role'])+'</p><p>Credit: '+money(u['credit_cents'])+'</p><p>MFA: '+('Enabled' if u['totp_secret'] else '<a href="/mfa/setup">Enable authenticator MFA</a>')+'</p><form action="/account" method="post">'+self.csrf_field()+'<label for="profile-name">Display name</label><input id="profile-name" name="name" maxlength="80" value="'+escape(u['display_name'])+'"><button>Update profile</button></form></div>'
             self.send_html(200,self.page('My account',body + '<p><a class="btn" href="/security">Security settings: typing and passkeys</a></p>'))
         elif path == '/orders':
             if not self.must_login(): return
             orders = c.execute('SELECT * FROM orders WHERE user_id=? ORDER BY id DESC',(self.user['id'],)).fetchall()
             body = '<div class="panel">'+''.join('<p><a href="/order/'+str(o['id'])+'">Order #'+str(o['id'])+'</a> — '+money(o['total_cents'])+'</p>' for o in orders)+'</div>'
             self.send_html(200,self.page('Order history',body))
-        elif path.startswith('/order/'):
+        elif re.fullmatch(r'/order/[1-9][0-9]{0,9}', path):
             if not self.must_login(): return
-            oid = positive_int(path.split('/')[-1], 10**9)
+            oid = int(path.rsplit('/', 1)[1])
+            if oid > 10**9:
+                return self.error(404, 'Order not found.')
             order = c.execute('SELECT * FROM orders WHERE id=? AND user_id=?',(oid,self.user['id'])).fetchone()
-            if not order: return self.error(404,'Order not found.')
+            if not order or not authorization.permits(
+                    self.principal(), 'order.read', authorization.Resource(owner=order['user_id'])):
+                return self.error(404, 'Order not found.')
             items = c.execute('SELECT * FROM order_items WHERE order_id=?',(oid,)).fetchall()
             body = '<div class="panel"><p>Order confirmed! Total: '+money(order['total_cents'])+'</p><p>Discount: '+money(order['discount_cents'])+'</p>'+''.join('<p>'+escape(i['name_snapshot'])+' × '+str(i['qty'])+'</p>' for i in items)+'</div>'
             self.send_html(200,self.page('Order #'+str(oid),body))
         elif path == '/newsletter':
-            body = '<div class="panel"><p>Subscribe for a unique one-time 10% coupon.</p><form method="post" action="/newsletter">'+self.csrf_field()+'<label>Email</label><input name="email" type="email" required><button>Subscribe</button></form></div>'
+            body = '<div class="panel"><p>Subscribe for a unique one-time 10% coupon.</p><form method="post" action="/newsletter">'+self.csrf_field()+'<label for="newsletter-email">Email</label><input id="newsletter-email" name="email" type="email" required><button>Subscribe</button></form></div>'
             self.send_html(200,self.page('Newsletter',body))
+        elif path == '/admin/authorization':
+            if not self.must_admin():
+                return
+            self.authorization_page(c)
         elif path == '/admin/audit':
             if not self.must_admin(): return
             events = c.execute('SELECT id,event,actor_id,target_type,target_id,occurred_at FROM audit_events ORDER BY id DESC LIMIT 50').fetchall()
             rows = ''.join('<tr><td>'+str(e['id'])+'</td><td>'+escape(e['event'])+'</td><td>'+escape(e['actor_id'] if e['actor_id'] is not None else '-')+'</td><td>'+escape(e['target_type'] if e['target_type'] else '-')+'</td><td>'+escape(e['target_id'] if e['target_id'] is not None else '-')+'</td><td>'+escape(time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(e['occurred_at'])))+'</td></tr>' for e in events)
             body = ('<div class="panel"><p>Last 50 security events. Passwords, tokens and OTP values are never stored here.</p>'
-                    '<div style="overflow-x:auto"><table cellpadding="10"><thead><tr><th>ID</th><th>Event</th><th>Actor ID</th><th>Target type</th><th>Target ID</th><th>Time</th></tr></thead><tbody>'
+                    '<div class="audit-table"><table cellpadding="10"><thead><tr><th>ID</th><th>Event</th><th>Actor ID</th><th>Target type</th><th>Target ID</th><th>Time</th></tr></thead><tbody>'
                     + rows + '</tbody></table></div><p><a href="/admin">Back to admin dashboard</a></p></div>')
             self.send_html(200,self.page('Security audit log',body))
         elif path == '/admin':
@@ -797,10 +870,10 @@ class App(BaseHTTPRequestHandler):
             users = c.execute('SELECT id,email,display_name,role,confirmed,credit_cents FROM users ORDER BY id').fetchall()
             products = c.execute('SELECT * FROM products ORDER BY id').fetchall()
             coupons = c.execute('SELECT * FROM coupons ORDER BY id').fetchall()
-            body = '<div class="panel"><p><a href="/admin/audit">View security audit log</a></p><h2>Add product</h2><form action="/admin/product" method="post">'+self.csrf_field()+'<input name="name" placeholder="Product name" required maxlength="100"><input name="description" placeholder="Description" required maxlength="500"><input name="price_cents" placeholder="Price in cents" type="number" min="0" required><input name="stock" type="number" min="0" placeholder="Stock" required><button>Add product</button></form><h2>Products</h2>'
+            body = '<div class="panel"><p><a href="/admin/audit">View security audit log</a> · <a href="/admin/authorization">Authorization lab</a></p><h2>Add product</h2><form action="/admin/product" method="post">'+self.csrf_field()+'<input name="name" aria-label="Product name" placeholder="Product name" required maxlength="100"><input name="description" aria-label="Product description" placeholder="Description" required maxlength="500"><input name="price_cents" aria-label="Price in cents" placeholder="Price in cents" type="number" min="0" required><input name="stock" type="number" min="0" placeholder="Stock" required><button>Add product</button></form><h2>Products</h2>'
             for p in products:
                 body += '<form action="/admin/product" method="post">'+self.csrf_field()+'<input type="hidden" name="id" value="'+str(p['id'])+'"><label>Product #'+str(p['id'])+'</label><input name="name" value="'+escape(p['name'])+'" maxlength="100"><input name="description" value="'+escape(p['description'])+'" maxlength="500"><input name="price_cents" type="number" min="0" value="'+str(p['price_cents'])+'"><input name="stock" type="number" min="0" value="'+str(p['stock'])+'"><select name="active"><option value="1" '+('selected' if p['active'] else '')+'>Active</option><option value="0" '+('selected' if not p['active'] else '')+'>Inactive</option></select><button>Save product</button></form>'
-            body += '</div><div class="panel"><h2>Create coupon</h2><form action="/admin/coupon" method="post">'+self.csrf_field()+'<input name="code" maxlength="40" placeholder="Coupon code" required><input name="percent" type="number" min="1" max="90" placeholder="Percent off" required><button>Create coupon</button></form><h2>Coupons</h2>'
+            body += '</div><div class="panel"><h2>Create coupon</h2><form action="/admin/coupon" method="post">'+self.csrf_field()+'<input name="code" aria-label="Coupon code" maxlength="40" placeholder="Coupon code" required><input name="percent" aria-label="Percent off" type="number" min="1" max="90" placeholder="Percent off" required><button>Create coupon</button></form><h2>Coupons</h2>'
             for cp in coupons:
                 body += '<form action="/admin/coupon" method="post">'+self.csrf_field()+'<input type="hidden" name="id" value="'+str(cp['id'])+'"><strong>'+escape(cp['code'])+' ('+str(cp['percent_off'])+'%)</strong><select name="active"><option value="1" '+('selected' if cp['active'] else '')+'>Active</option><option value="0" '+('selected' if not cp['active'] else '')+'>Inactive</option></select><button>Update</button></form>'
             body += '</div><div class="panel"><h2>Users</h2>'
@@ -810,6 +883,119 @@ class App(BaseHTTPRequestHandler):
             self.send_html(200,self.page('Admin dashboard',body))
         else:
             self.error(404,'Page not found.')
+
+    def authorization_page(self, c, status=200, notice=''):
+        groups = {}
+        for row in c.execute('SELECT record_id,reader_id FROM authorization_demo_grants WHERE admin_id=?',
+                             (self.user['id'],)):
+            groups.setdefault(row['record_id'], set()).add(row['reader_id'])
+        body = '<p>These café records and roles are examples. Sharing grants are saved for your lab only.</p>'
+        for key, scenario in SCENARIOS.items():
+            decisions = scenario.decisions(frozenset(groups.get(scenario.resource.id, ())))
+            outcome = authorization.combine(decisions).value
+            rows = ''.join('<tr><td>' + escape(item.model) + '</td><td>' + escape(item.effect.value) +
+                           '</td><td>' + escape(item.reason) + '</td></tr>' for item in decisions)
+            body += ('<section class="panel"><h2>' + escape(scenario.title) + '</h2><p><strong>Decision: ' +
+                     escape(outcome) + '</strong></p><table><thead><tr><th>Model</th><th>Result</th><th>Rule</th>'
+                     '</tr></thead><tbody>' + rows + '</tbody></table>')
+            if scenario.action == 'record.share':
+                body += ('<form method="post" action="/admin/authorization">' + self.csrf_field() +
+                         '<button name="scenario" value="' + escape(key) + '">Try sharing this record</button></form>')
+            body += '</section>'
+        self.send_html(status, self.page('Authorization lab', body, notice, error=status != 200))
+
+    def complete_primary_login(self, c, account):
+        user_id = account['id']
+        if account['totp_secret']:
+            return '/mfa', self.rotate_session(c, pending_user_id=user_id)
+        if needs_passkey_gate(c, user_id):
+            return '/passkey/login', self.rotate_session(c, pending_passkey_id=user_id)
+        audit_event(c, 'login_success', user_id)
+        return '/account', self.rotate_session(c, user_id)
+
+    def claim_passkey_challenge(self, c, purpose):
+        with transaction(c):
+            return c.execute('DELETE FROM passkey_challenges WHERE session_hash=? AND purpose=? AND expires_at>? '
+                             'RETURNING challenge', (self.sid_hash, purpose, int(time.time()))).fetchone()
+
+    def saml_start(self, c):
+        if SAML_SETTINGS is None:
+            return self.error(404, 'SAML is unavailable.')
+        if self.user or self.pending_user_id or self.pending_passkey_id:
+            return self.error(409, 'Finish or end the current login before starting SAML.')
+        if not ip_budget(c, 'saml-start', self.client_address[0], limit=20):
+            return self.error(429, 'Too many SAML requests. Try again later.')
+        now = int(time.time())
+        request_id, relay, destination = saml_security.request_redirect(SAML_SETTINGS, now)
+        browser = secrets.token_urlsafe(32)
+        with transaction(c):
+            live = c.execute('SELECT 1 FROM sessions WHERE id_hash=? AND expires_at>? AND user_id IS NULL '
+                             'AND pending_user_id IS NULL AND pending_passkey_id IS NULL',
+                             (self.sid_hash, now)).fetchone()
+            if not live:
+                return self.error(403, 'Login expired. Try SAML again.')
+            c.execute('DELETE FROM saml_flows WHERE expires_at<=? OR session_hash=?', (now, self.sid_hash))
+            c.execute('INSERT INTO saml_flows(session_hash,browser_hash,relay_hash,request_id,expires_at) '
+                      'VALUES(?,?,?,?,?)', (self.sid_hash, token_hash(browser), token_hash(relay),
+                                          request_id, now + saml_security.FLOW_AGE))
+            audit_event(c, 'saml_started')
+        self.redirect(destination, [SAML_SETTINGS.flow_cookie(browser)])
+
+    def saml_consume(self, c):
+        settings = SAML_SETTINGS
+        if settings is None:
+            return self.error(404, 'SAML is unavailable.')
+        try:
+            fields = self.parse_form(saml_security.MAX_FORM, max_fields=2)
+        except ValueError:
+            return self.error(400, 'Invalid SAML form.')
+        relay = fields.get('RelayState', '')
+        browser = self.cookie_value(settings.flow_cookie_name)
+        if (set(fields) != {'SAMLResponse', 'RelayState'} or not saml_security.FLOW_TOKEN.fullmatch(relay) or
+                not saml_security.FLOW_TOKEN.fullmatch(browser)):
+            return self.error(403, 'SAML login rejected. Start a new request.')
+        now = int(time.time())
+        flow = c.execute('SELECT * FROM saml_flows WHERE browser_hash=? AND relay_hash=? AND expires_at>?',
+                         (token_hash(browser), token_hash(relay), now)).fetchone()
+        ordinary = self.cookie_value('sid')
+        if not flow or (ordinary and not hmac.compare_digest(token_hash(ordinary), flow['session_hash'])):
+            return self.error(403, 'SAML login rejected. Start a new request.')
+        if not ip_budget(c, 'saml-callback', self.client_address[0], limit=40):
+            return self.error(429, 'Too many SAML responses. Try again later.')
+        try:
+            identity = saml_security.verify(settings, fields['SAMLResponse'], flow['request_id'], time.time())
+        except saml_security.SamlRejected:
+            audit_event(c, 'saml_rejected')
+            return self.error(403, 'SAML login rejected. Start a new request.')
+
+        with transaction(c):
+            # A callback can be cross-site, so the normal Lax session cookie
+            # may be absent. Its original anonymous session still has to exist.
+            now = int(time.time())
+            claimed = c.execute(
+                'DELETE FROM saml_flows WHERE session_hash=? AND request_id=? AND browser_hash=? AND expires_at>? '
+                'AND EXISTS (SELECT 1 FROM sessions WHERE id_hash=? AND expires_at>? AND user_id IS NULL '
+                'AND pending_user_id IS NULL AND pending_passkey_id IS NULL)',
+                (flow['session_hash'], flow['request_id'], token_hash(browser), now, flow['session_hash'], now)
+            ).rowcount
+            account = None
+            if claimed and time.time() < identity.valid_until:
+                c.execute('DELETE FROM saml_assertions WHERE expires_at<=?', (now,))
+                unique = c.execute('INSERT OR IGNORE INTO saml_assertions(issuer,assertion_id_hash,expires_at) VALUES(?,?,?)',
+                                   (settings.issuer, token_hash(identity.assertion_id), identity.expires_at)).rowcount
+                if unique:
+                    account = c.execute('SELECT u.* FROM users u JOIN saml_links link ON link.user_id=u.id '
+                                        "WHERE link.issuer=? AND link.subject=? AND u.confirmed=1 AND u.role='user'",
+                                        (settings.issuer, identity.subject)).fetchone()
+            if account:
+                self.sid_hash = flow['session_hash']
+                audit_event(c, 'saml_verified', account['id'])
+                destination, cookies = self.complete_primary_login(c, account)
+            else:
+                audit_event(c, 'saml_rejected')
+        if not account:
+            return self.error(403, 'SAML login rejected. Start a new request.')
+        self.redirect(destination, cookies + [settings.flow_cookie('', 0)])
 
     def recovery_codes_panel(self, codes, enabled=False):
         items = ''.join('<li><strong>' + escape(code) + '</strong></li>' for code in codes)
@@ -823,6 +1009,22 @@ class App(BaseHTTPRequestHandler):
         return c.execute('SELECT carts.product_id,carts.qty,products.name,products.price_cents,products.stock,products.active FROM carts JOIN products ON products.id=carts.product_id WHERE carts.session_hash=? ORDER BY products.id',(self.sid_hash,)).fetchall()
 
     def route_post(self, c, path, d):
+        if path == '/saml/login':
+            return self.saml_start(c)
+        if path == '/admin/authorization':
+            if not self.must_admin():
+                return
+            scenario = SCENARIOS.get(d.get('scenario'))
+            if scenario is None or scenario.action != 'record.share':
+                return self.error(400, 'Select a sharing scenario.')
+            decisions = scenario.decisions()
+            if authorization.combine(decisions) is not authorization.Effect.ALLOW:
+                return self.authorization_page(c, 403, 'Sharing denied. No grant was saved.')
+            with transaction(c):
+                c.execute('INSERT OR IGNORE INTO authorization_demo_grants(admin_id, record_id, reader_id) '
+                          'VALUES(?,?,?)', (self.user['id'], scenario.resource.id, scenario.context.recipient.id))
+                audit_event(c, 'authorization_demo_share', self.user['id'])
+            return self.authorization_page(c, 200, 'Read access saved for the selected café record.')
         if path == '/register':
             email = d.get('email','').strip().lower(); name = d.get('name','').strip(); password = d.get('password','')
             if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email) or len(email)>254 or not (1<=len(name)<=80) or not (12<=len(password)<=128):
@@ -837,10 +1039,6 @@ class App(BaseHTTPRequestHandler):
                     c.execute('DELETE FROM pending_registrations WHERE email=?',(email,))
                     token=None
                 else:
-                    if existing:
-                        # Remove legacy unconfirmed reservations before replacing them
-                        # with an ownership-pending registration.
-                        c.execute('DELETE FROM users WHERE id=?',(existing['id'],))
                     c.execute('INSERT INTO pending_registrations(email,display_name,password_hash,token_hash,expires_at) VALUES(?,?,?,?,?) '
                               'ON CONFLICT(email) DO UPDATE SET display_name=excluded.display_name,password_hash=excluded.password_hash,token_hash=excluded.token_hash,expires_at=excluded.expires_at',
                               (email,name,hash_password(password),token_hash(token),int(time.time())+3600))
@@ -848,7 +1046,7 @@ class App(BaseHTTPRequestHandler):
                 # Tokens only ever travel via the mailbox (or the dev-terminal
                 # outbox when SMTP is unset) — never the HTTP response.
                 send_mail(email,'SecureShop Cafe - confirm your registration',
-                          'Welcome! Confirm your account within 1 hour:\nhttp://%s:%s/confirm?token=%s\n' % (HOST,PORT,token))
+                          'Welcome! Confirm your account within 1 hour:\n%s/confirm?token=%s\n' % (PUBLIC_ORIGIN, token))
             self.send_html(200,self.page('Registration submitted','<div class="notice">If the email can be registered, a confirmation link was sent to it. When mail is not configured, it appears on the server terminal instead.</div>'))
         elif path == '/login':
             email = d.get('email','').strip().lower(); password = d.get('password','')
@@ -874,18 +1072,20 @@ class App(BaseHTTPRequestHandler):
                     if sample:
                         profile_data=build_profile(enrolled_samples)
                         score=anomaly_score(sample,profile_data)
-                        if score>3.0: audit_event(c,'behavior_anomaly',u['id'])
+                        if score > ANOMALY_THRESHOLD: audit_event(c,'behavior_anomaly',u['id'])
                         # Browser timing is forgeable: never use it as sole identity proof.
                     else:
                         audit_event(c,'behavior_anomaly',u['id'])
             c.execute('DELETE FROM login_attempts WHERE key_hash=?',(key,))
-            if u['totp_secret']:
-                self.redirect('/mfa',self.rotate_session(c,pending_user_id=u['id']))
-            elif needs_passkey_gate(c,u['id']):
-                self.redirect('/passkey/login',self.rotate_session(c,pending_passkey_id=u['id']))
-            else:
-                audit_event(c, 'login_success', u['id'])
-                self.redirect('/account',self.rotate_session(c,u['id']))
+            with transaction(c):
+                live = c.execute('SELECT 1 FROM sessions WHERE id_hash=? AND expires_at>?',
+                                 (self.sid_hash, int(time.time()))).fetchone()
+                fresh = c.execute('SELECT * FROM users WHERE id=? AND confirmed=1 AND password_hash=?',
+                                  (u['id'], stored_hash)).fetchone()
+                if not live or not fresh:
+                    return self.error(403, 'Login changed. Please try again.')
+                destination, cookies = self.complete_primary_login(c, fresh)
+            self.redirect(destination, cookies)
         elif path == '/mfa':
             if self.user or not self.pending_user_id:
                 return self.error(403,'No pending MFA login.')
@@ -897,6 +1097,10 @@ class App(BaseHTTPRequestHandler):
             failed=False
             recovery=False
             with transaction(c):
+                live = c.execute('SELECT 1 FROM sessions WHERE id_hash=? AND pending_user_id=? AND expires_at>?',
+                                 (self.sid_hash, u['id'], int(time.time()))).fetchone()
+                if not live:
+                    return self.error(403, 'No pending MFA login.')
                 state=c.execute('SELECT failures,locked_until FROM mfa_throttles WHERE user_id=?',(u['id'],)).fetchone()
                 if state and state['locked_until']>now:
                     blocked=True
@@ -914,16 +1118,16 @@ class App(BaseHTTPRequestHandler):
                         c.execute('DELETE FROM login_attempts WHERE key_hash=?',(key,))
                         reset_mfa_throttle(c,u['id'])
                         audit_event(c, 'mfa_recovery_used' if recovery else 'mfa_success', u['id'])
-                        if not needs_passkey_gate(c,u['id']):
+                        if needs_passkey_gate(c, u['id']):
+                            destination, cookies = '/passkey/login', self.rotate_session(c, pending_passkey_id=u['id'])
+                        else:
                             audit_event(c, 'login_success', u['id'])
+                            destination, cookies = '/account', self.rotate_session(c, u['id'])
             if blocked:
                 return self.error(429,'Too many MFA attempts. Try again later.')
             if failed:
                 return self.error(401,'Invalid or already used security code.')
-            if needs_passkey_gate(c,u['id']):
-                self.redirect('/passkey/login',self.rotate_session(c,pending_passkey_id=u['id']))
-            else:
-                self.redirect('/account',self.rotate_session(c,u['id']))
+            self.redirect(destination, cookies)
         elif path == '/mfa/setup':
             if not self.must_login():return
             if self.user['totp_secret']:return self.error(409,'MFA already enabled.')
@@ -933,8 +1137,14 @@ class App(BaseHTTPRequestHandler):
             step=match_totp_step(enrollment['secret'],d.get('code',''))
             if step is None:return self.error(400,'Invalid security code.')
             with transaction(c):
-                c.execute('UPDATE users SET totp_secret=?,totp_last_step=? WHERE id=? AND totp_secret IS NULL',(enrollment['secret'],step,self.user['id']))
-                c.execute('DELETE FROM mfa_enrollments WHERE session_hash=?',(self.sid_hash,))
+                claimed = c.execute('DELETE FROM mfa_enrollments WHERE session_hash=? AND secret=? AND expires_at>?',
+                                    (self.sid_hash, enrollment['secret'], int(time.time()))).rowcount
+                if not claimed:
+                    return self.error(403, 'Setup expired or already completed.')
+                updated = c.execute('UPDATE users SET totp_secret=?,totp_last_step=? WHERE id=? AND totp_secret IS NULL',
+                                    (enrollment['secret'], step, self.user['id'])).rowcount
+                if not updated:
+                    return self.error(409, 'MFA already enabled.')
                 codes = issue_recovery_codes(c, self.user['id'])
                 audit_event(c, 'mfa_enabled', self.user['id'])
             self.send_html(200,self.page('Recovery codes',self.recovery_codes_panel(codes,enabled=True)))
@@ -953,13 +1163,14 @@ class App(BaseHTTPRequestHandler):
                 return self.error(403,'Password not verified.')
             sample=parse_timing(d.get('timing',''))
             if sample is None: return self.error(400,'Type naturally; do not paste or use autofill. At least 6 typed characters are needed.')
-            row=c.execute('SELECT samples FROM behavior_profiles WHERE user_id=?',(self.user['id'],)).fetchone()
-            samples=json.loads(row['samples']) if row else []
-            if len(samples)>=5: return self.error(409,'Typing profile already enrolled; saved samples preserved.')
-            samples.append(sample)
-            c.execute('INSERT INTO behavior_profiles(user_id,samples,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET samples=excluded.samples,updated_at=excluded.updated_at',
-                      (self.user['id'],json.dumps(samples),int(time.time())))
-            if len(samples)==5: audit_event(c,'behavior_enrolled',self.user['id'])
+            with transaction(c):
+                row=c.execute('SELECT samples FROM behavior_profiles WHERE user_id=?',(self.user['id'],)).fetchone()
+                samples=json.loads(row['samples']) if row else []
+                if len(samples)>=5: return self.error(409,'Typing profile already enrolled; saved samples preserved.')
+                samples.append(sample)
+                c.execute('INSERT INTO behavior_profiles(user_id,samples,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET samples=excluded.samples,updated_at=excluded.updated_at',
+                          (self.user['id'],json.dumps(samples),int(time.time())))
+                if len(samples)==5: audit_event(c,'behavior_enrolled',self.user['id'])
             self.redirect('/security/behavior')
         elif path == '/passkey/start':
             if not self.must_login(): return
@@ -968,26 +1179,28 @@ class App(BaseHTTPRequestHandler):
             ch=challenge()
             c.execute('INSERT INTO passkey_challenges(session_hash,challenge,purpose,expires_at) VALUES(?,?,?,?) ON CONFLICT(session_hash) DO UPDATE SET challenge=excluded.challenge,purpose=excluded.purpose,expires_at=excluded.expires_at',
                       (self.sid_hash,ch,'register',int(time.time())+180))
-            self.send_json(200,{'challenge':ch,'rp':{'name':'SecureShop Cafe','id':'localhost'},
+            self.send_json(200,{'challenge':ch,'rp':{'name':'SecureShop Cafe','id':PASSKEY_RP},
                 'user':{'id':b64u(str(self.user['id']).encode()),'name':self.user['email'],'displayName':self.user['display_name']},
                 'pubKeyCredParams':[{'type':'public-key','alg':-7}], 'timeout':60000,
                 'attestation':'none','authenticatorSelection':{'residentKey':'preferred','userVerification':'required'}})
         elif path == '/passkey/finish':
             if not self.must_login(): return
-            pending=c.execute('SELECT * FROM passkey_challenges WHERE session_hash=? AND purpose=? AND expires_at>?',
-                    (self.sid_hash,'register',int(time.time()))).fetchone()
-            if not pending: return self.send_json(403,{'error':'Registration challenge expired'})
+            pending = self.claim_passkey_challenge(c, 'register')
+            if not pending:
+                return self.send_json(403, {'error': 'Registration challenge expired'})
             try:
-                credential=json.loads(d.get('credential',''))
-                rp='localhost'
-                if rp not in ('127.0.0.1','localhost'): raise ValueError('Loopback only')
-                credential_id,pub,count=verify_registration(credential,pending['challenge'],'http://localhost:'+str(PORT),rp)
+                credential = json.loads(d.get('credential', ''))
+                credential_id, pub, count = verify_registration(credential, pending['challenge'],
+                                                                 passkey_origin(), PASSKEY_RP)
                 with transaction(c):
+                    live = c.execute('SELECT 1 FROM sessions WHERE id_hash=? AND user_id=? AND expires_at>?',
+                                     (self.sid_hash, self.user['id'], int(time.time()))).fetchone()
+                    if not live:
+                        return self.send_json(403, {'error': 'Login expired'})
                     c.execute('INSERT INTO passkeys(credential_id,user_id,public_key,sign_count,created_at) VALUES(?,?,?,?,?)',
-                              (credential_id,self.user['id'],pub,count,int(time.time())))
-                    c.execute('DELETE FROM passkey_challenges WHERE session_hash=?',(self.sid_hash,))
-                    audit_event(c,'passkey_registered',self.user['id'])
-            except (ValueError,KeyError,TypeError,sqlite3.IntegrityError):
+                              (credential_id, self.user['id'], pub, count, int(time.time())))
+                    audit_event(c, 'passkey_registered', self.user['id'])
+            except (ValueError, KeyError, TypeError, RecursionError, sqlite3.IntegrityError):
                 audit_event(c,'passkey_rejected',self.user['id'])
                 return self.send_json(400,{'error':'Passkey registration rejected'})
             self.send_json(200,{'message':'Passkey registered successfully'})
@@ -999,33 +1212,32 @@ class App(BaseHTTPRequestHandler):
             ch=challenge()
             c.execute('INSERT INTO passkey_challenges(session_hash,challenge,purpose,expires_at) VALUES(?,?,?,?) ON CONFLICT(session_hash) DO UPDATE SET challenge=excluded.challenge,purpose=excluded.purpose,expires_at=excluded.expires_at',
                       (self.sid_hash,ch,'verify',int(time.time())+180))
-            self.send_json(200,{'challenge':ch,'rpId':'localhost',
+            self.send_json(200,{'challenge':ch,'rpId':PASSKEY_RP,
                 'allowCredentials':[{'type':'public-key','id':k['credential_id']} for k in keys],
                 'userVerification':'required','timeout':60000})
         elif path == '/passkey/auth/finish':
             if not self.user and not self.pending_passkey_id: return self.send_json(403,{'error':'Sign in first'})
             candidate_id = self.user['id'] if self.user else self.pending_passkey_id
-            now=int(time.time())
-            with transaction(c):
-                pending=c.execute('SELECT * FROM passkey_challenges WHERE session_hash=? AND purpose=? AND expires_at>?',
-                    (self.sid_hash,'verify',now)).fetchone()
-                if not pending: return self.send_json(403,{'error':'Challenge expired'})
-                claimed=c.execute('DELETE FROM passkey_challenges WHERE session_hash=? AND challenge=? AND purpose=? AND expires_at>? ',
-                                  (self.sid_hash,pending['challenge'],'verify',now)).rowcount
-                if claimed != 1: return self.send_json(403,{'error':'Challenge expired'})
+            pending = self.claim_passkey_challenge(c, 'verify')
+            if not pending:
+                return self.send_json(403, {'error': 'Challenge expired'})
             try:
                 credential=json.loads(d.get('credential',''))
                 raw_id=credential['rawId']
                 key=c.execute('SELECT * FROM passkeys WHERE credential_id=? AND user_id=?',(raw_id,candidate_id)).fetchone()
                 if not key: raise ValueError('Unregistered credential')
-                rp='localhost'
-                if rp not in ('127.0.0.1','localhost'): raise ValueError('Loopback only')
-                count=verify_assertion(credential,pending['challenge'],'http://localhost:'+str(PORT),rp,
+                count=verify_assertion(credential, pending['challenge'], passkey_origin(), PASSKEY_RP,
                                        key['credential_id'],key['public_key'],key['sign_count'])
                 lat=float(d.get('lat','nan')); lon=float(d.get('lon','nan'))
-                allowed,reason,distance=location_time_result(lat,lon,30.0444,31.2357)
+                allowed, reason, distance = location_time_result(lat, lon, 30.0444, 31.2357,
+                                                                 radius_km=RISK_RADIUS_KM)
                 cookies=None
                 with transaction(c):
+                    live = c.execute('SELECT 1 FROM sessions WHERE id_hash=? AND expires_at>? '
+                                     'AND (user_id=? OR pending_passkey_id=?)',
+                                     (self.sid_hash, int(time.time()), candidate_id, candidate_id)).fetchone()
+                    if not live:
+                        return self.send_json(403, {'error': 'Login expired'})
                     updated=c.execute('UPDATE passkeys SET sign_count=? WHERE credential_id=? AND sign_count=?',
                                       (count,key['credential_id'],key['sign_count'])).rowcount
                     if updated != 1: raise ValueError('Credential counter did not advance.')
@@ -1042,7 +1254,7 @@ class App(BaseHTTPRequestHandler):
                                            'distance_km':round(distance,2), 'login_complete':bool(cookies)},cookies=cookies)
                 return self.send_json(200,{'message':'Security policy approved: authentic passkey + local hours + location policy',
                                            'distance_km':round(distance,2), 'login_complete':False})
-            except (ValueError,KeyError,TypeError,OverflowError,sqlite3.Error):
+            except (ValueError, KeyError, TypeError, OverflowError, RecursionError, sqlite3.Error):
                 audit_event(c,'passkey_rejected',candidate_id)
                 return self.send_json(403,{'error':'Passkey verification or location failed'})
         elif path == '/logout':
@@ -1089,6 +1301,10 @@ class App(BaseHTTPRequestHandler):
                     if code:
                         coupon = c.execute('SELECT * FROM coupons WHERE code=? AND active=1',(code,)).fetchone()
                         if not coupon: raise ValueError('Coupon invalid or inactive.')
+                        issued = c.execute('SELECT email FROM newsletters WHERE coupon_id=?',
+                                           (coupon['id'],)).fetchone()
+                        if issued and issued['email'] != self.user['email']:
+                            raise ValueError('Coupon is unavailable for this account.')
                         if c.execute('SELECT 1 FROM coupon_uses WHERE user_id=? AND coupon_id=?',(self.user['id'],coupon['id'])).fetchone():
                             raise ValueError('Coupon already used.')
                         discount = subtotal*coupon['percent_off']//100
@@ -1115,12 +1331,14 @@ class App(BaseHTTPRequestHandler):
             if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) or len(email)>254: raise ValueError('Invalid email.')
             if not ip_budget(c, 'newsletter', self.client_address[0]):
                 return self.error(429,'Too many subscriptions. Try again later.')
-            existing = c.execute('SELECT coupon_id FROM newsletters WHERE email=?',(email,)).fetchone()
-            if not existing:
-                code = 'NEWS-'+secrets.token_hex(6).upper()
-                with transaction(c):
-                    cp_id = c.execute('INSERT INTO coupons(code,percent_off) VALUES(?,10)',(code,)).lastrowid
-                    c.execute('INSERT INTO newsletters(email,coupon_id) VALUES(?,?)',(email,cp_id))
+            code = None
+            with transaction(c):
+                existing = c.execute('SELECT coupon_id FROM newsletters WHERE email=?', (email,)).fetchone()
+                if not existing:
+                    code = 'NEWS-' + secrets.token_hex(12).upper()
+                    cp_id = c.execute('INSERT INTO coupons(code,percent_off) VALUES(?,10)', (code,)).lastrowid
+                    c.execute('INSERT INTO newsletters(email,coupon_id) VALUES(?,?)', (email, cp_id))
+            if code:
                 # Coupons must never be shown to whoever submits a form: only the
                 # mailbox owner may learn the code. SMTP when configured, else
                 # the dev-terminal outbox; never the HTTP response.
@@ -1163,17 +1381,38 @@ class App(BaseHTTPRequestHandler):
             uid=positive_int(d.get('id'),10**9);role=d.get('role');raw=d.get('credit_cents','')
             if role not in ('user','admin') or not re.fullmatch(r'[0-9]{1,8}',raw) or int(raw)>10_000_000: raise ValueError('Invalid user update.')
             if uid==self.user['id'] and role!='admin': raise ValueError('Cannot remove your own admin access.')
-            c.execute('UPDATE users SET role=?,credit_cents=? WHERE id=?',(role,int(raw),uid))
-            audit_event(c, 'admin_user_changed', self.user['id'], 'user', uid)
+            with transaction(c):
+                account = c.execute('SELECT role FROM users WHERE id=?', (uid,)).fetchone()
+                if not account:
+                    return self.error(404, 'User not found.')
+                c.execute('UPDATE users SET role=?,credit_cents=? WHERE id=?', (role, int(raw), uid))
+                if role != account['role']:
+                    # Rotate privileges only after a fresh local authentication.
+                    c.execute('UPDATE sessions SET user_id=NULL, pending_user_id=NULL, pending_passkey_id=NULL '
+                              'WHERE user_id=? OR pending_user_id=? OR pending_passkey_id=?', (uid, uid, uid))
+                audit_event(c, 'admin_user_changed', self.user['id'], 'user', uid)
             self.redirect('/admin')
         else:
             self.error(404,'Page not found.')
 
 
+class ShopServer(ThreadingHTTPServer):
+    request_queue_size = 64
+    timeout = 15
+
+    def get_request(self):
+        connection, address = super().get_request()
+        connection.settimeout(self.timeout)
+        return connection, address
+
+
 def main():
+    global SAML_SETTINGS
+    SAML_SETTINGS = saml_security.Settings.from_environment(os.environ)
+    os.umask(0o077)
     init_db()
-    print(f'SecureShop running at http://{HOST}:{PORT}', flush=True)
-    ThreadingHTTPServer((HOST,PORT),App).serve_forever()
+    print('SecureShop running at ' + PUBLIC_ORIGIN, flush=True)
+    ShopServer((HOST, PORT), App).serve_forever()
 
 
 if __name__=='__main__':

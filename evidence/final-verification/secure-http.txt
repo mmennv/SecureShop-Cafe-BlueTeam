@@ -1,0 +1,9 @@
+Observed defensive HTTP and database assertions
+Source: expanded final unittest run, disposable SQLite, loopback.
+
+Injected JSON parser failure: registration HTTP 400, assertion HTTP 403. Existing account session still active.
+Catalogue category coffee and literal 'Café & "milk" <cream>': HTTP 200, escaped text and fixed link. Unknown category: HTTP 200, all-categories fallback.
+Out-of-range and extra-segment resource URLs: [('/product/0', 404), ('/product/1000000001', 404), ('/product/archive/1', 404), ('/order/0', 404), ('/order/1000000001', 404), ('/order/archive/1', 404)].
+Session lifecycle: cookie rotated twice, both prior rows removed, account after logout HTTP 401.
+Simultaneous checkout retry: receipt statuses [200, 200], orders 1, total cents 2499, stock delta -1.
+SAML fixture callback retry: HTTP [303, 403], authenticated session rows 1

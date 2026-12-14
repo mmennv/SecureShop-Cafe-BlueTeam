@@ -1,0 +1,5 @@
+[manager]	WARNING	Test in comment: generates is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: SP is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: owned is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: XML is not a test name or id, ignoring
+[manager]	WARNING	Test in comment: only is not a test name or id, ignoring

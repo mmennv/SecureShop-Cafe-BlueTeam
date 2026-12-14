@@ -1,68 +1,46 @@
-# Test results — hardening branch update (English)
+# Automated and browser test results
 
-**Environment:** Python 3.13, isolated temp SQLite per test run (never the
-project DB). Commands and real outcomes on `feature/secure-shop-hardening`:
+| Run | PASS | FAIL | ERROR | SKIPPED | Evidence |
+|---|---:|---:|---:|---:|---|
+| Original suite, elevated only for loopback sockets | 47 | 0 | 1 | 0 | [Baseline output](../evidence/baseline-unittest.txt) |
+| Final suite with optional SignXML dependency | 64 | 0 | 0 | 0 | [Final output](../evidence/final-unittest.txt) |
+| Chrome browser smoke cases | 6 | 0 | 0 | 0 | [Browser output](../evidence/browser-smoke.txt) |
 
-| Command | Result |
+The original sandbox attempt executed 11 unit tests and could not bind the two HTTP server classes. The baseline above is the full re-run on loopback. The original error was a connection reset in the concurrent passkey case. Final regression passed every test on Python 3.14.2 with SQLite 3.53.0.
+
+The Chrome run used version 158.0.8127.108 at `http://localhost:8001`, a virtual CTAP2 device with user verification and emulated Cairo coordinates, and an isolated 390px viewport for mobile navigation. The browser suite never left the disposable café. Install Playwright in an optional developer environment and run `node tests/browser_smoke.cjs` from the project directory with port 8001 free. The script uses the installed Chrome path on macOS unless `CHROME_EXECUTABLE_PATH` is set.
+
+| Example HTTP check | Observed assertion |
 |---|---|
-| `python -m unittest discover -s tests` | **Ran 46 tests — OK** |
-| `python scripts/security_compare.py` (app + naive_lab running) | **10/10 scenarios: naive vulnerable, secure defended** |
-| `.venv/bin/pip-audit -r requirements.txt` | **No known vulnerabilities found** |
-| Browser walkthrough | manual checklist in `docs/DEMO_SCRIPT.md`; no automated browser driver in this environment |
+| Missing or invalid CSRF, including non-ASCII value | 403 |
+| Duplicate form/query parameter | 400 |
+| Initial filtered catalogue visit | 200 with HttpOnly session cookie and no redirect |
+| Customer requesting Admin | 403 |
+| Non-owner requesting a receipt | 404 |
+| Insufficient credit or ineligible coupon | 400, with transaction rollback and state checks |
+| Signed, mapped SAML with enrolled MFA | 303 to `/mfa`, account remains 401 until local completion |
+| Untrusted SAML flow or replay | 403 |
+| SAML metadata with no configured integration | 404 |
 
-New regression tests added on this branch:
-`test_registration_response_does_not_reveal_existing_email`,
-`test_unknown_email_login_still_runs_argon2`,
-`test_newsletter_never_displays_coupon_to_submitter`,
-`test_recovery_code_single_use_login`,
-`test_recovery_regeneration_replaces_old_set`,
-`test_checkout_replay_returns_same_order_no_second_debit`,
-`test_registration_ip_budget`.
+SAML tests are SKIPPED if the optional `requirements-saml.txt` is unavailable. The final run included it. Live IdP, SMTP, real authenticators, Safari and physical mobile checks are MANUAL VERIFICATION REQUIRED. See the [browser checklist](MANUAL_BROWSER_CHECKLIST.md) and [Lab 9](LAB_9_SCAN_REPORT.md).
 
-Independent final-audit remediation regressions:
-`test_mfa_lockout_survives_rolling_window_reset`,
-`test_unverified_registration_does_not_reserve_email`,
-`test_concurrent_login_attempts_are_reserved_before_hash`,
-`test_concurrent_passkey_assertion_replay_allows_at_most_one_login`.
+## Independent final verification
 
-Still pending (human work): independent student Red Team pass with findings
-template, real-device passkey registration, browser screenshot evidence.
+A fresh Python environment was created outside the project, then the documented optional SAML dependency set was installed. Python 3.14.2 and SQLite 3.53.0 were used. All workloads created their own disposable database. Tests used actual loopback connections.
 
----
+```sh
+review_env="$(mktemp -d)"
+python3 -m venv "$review_env"
+"$review_env/bin/python" -m pip install -r requirements-saml.txt
+"$review_env/bin/python" -m pip check
+"$review_env/bin/python" -m unittest discover -s tests -v
+```
 
-# Blue Team — نتائج الاختبار والحالة النهائية
+| Run | Pass | Fail | Error | Skipped | Elapsed |
+|---|---:|---:|---:|---:|---:|
+| Previous release, independently rerun | 64 | 0 | 0 | 0 | 10.691 s |
+| Expanded final source suite | 76 | 0 | 0 | 0 | 19.398 s |
 
-**الحالة:** حزمة تطوير محلية لغرض CET431 فقط، وليست نظامًا جاهزًا للنشر العام.
+The full case outcomes and protected-route observations were extracted from the run transcripts. HTTP outbox data, personal identifiers and credential material were omitted. [64-test baseline](../evidence/final-verification/baseline-unittest.txt) · [76-test run](../evidence/final-verification/final-unittest.txt) · [Observed HTTP and state](../evidence/final-verification/secure-http.txt)
 
-## نتائج قابلة لإعادة الإنتاج
-- الأمر: `python3 -m unittest discover -s tests -q`
-- النتيجة في بيئة بناء معزولة: **Ran 46 tests — OK**.
-- قاعدة البيانات: SQLite مؤقتة تُنشئها الاختبارات، **ولم نستخدم قاعدة بيانات صاحبة المشروع**.
-- الحالات المُضافة في هذه المراجعة: RP ID/Origin مطابقان لـ`localhost`، سيناريو HTTP لتوقيع Passkey صحيح أو مزوّر، رفض موقع خارج 50 كم، رفض ساعة خارج 08:00–22:00 بالقاهرة، قبول حالة سليمة، وحدود مسافة 49/51 كم تقريبيًا.
-- توجد اختبارات أخرى للـMFA وCSRF وIDOR والـCheckout والـCoupons وXSS وSQLi وAudit وTyping Behavior.
-- هذه النتيجة تؤكد الحالات المختبرة فقط، وليست شهادة أمان شاملة.
-
-## ما ثبت من تجربة المتصفح في المحادثة (إبلاغ المستخدم بالصور/النتائج)
-- وظائف User/Admin الأساسية جُربت؛ الاختبارات اليدوية وردت كبلاغ دون سجل حالات فردي كامل.
-- ظهر `MFA: Enabled` للمستخدم والمسؤول.
-- Typing Enrollment صار `Ready` مع 5 عينات، وفي Audit جدولت نتيجتان من `behavior_anomaly` (IDs 12 و17). لم يثبت أن الحدثين يخصان آخر محاولتين.
-- Passkey: ظهرت رسالة نجاح التسجيل على `localhost`، وعدد المسجل للحساب أصبح **3** بعد التحديث.
-- Risk assessment: ظهر رفض `Security policy denied (location)` في تجربة المستخدم. بما أن فحص التوقيع يأتي قبل سياسة المكان في الكود، هذا دليل على وصول هذه المحاولة إلى سياسة المكان بعد اجتياز فحص التوقيع، لكنه ليس تقرير اختبار منفصلًا لكل خطوة.
-
-## ما لم يُنفَّذ أو لم يُوثّق بعد
-- فحص DAST شامل بالمتصفح ومراجعة SAST بواسطة أدوات مستقلة: **Pending**.
-- اختبارات تزامن HTTP لفشل تسجيل الدخول وإعادة تشغيل Passkey: **تمت وأعيدت بعد الإصلاح**؛ اختبارات التحميل العامة ما زالت **Pending**.
-- مقارنة هجوم على نموذج ضعيف مقابل النسخة المحمية لكل نقطة في المنهج: **Pending**.
-- سجل ثغرات Red Team المستقل وإصلاحاته وإعادة اختبارها: **تمت F1–F4**؛ انظري `docs/REMEDIATION_REPORT.md`.
-- تقرير تشغيل يدوي مُوقَّع بتاريخ وScreenshots من النسخة النهائية بعد تركيبها: **Pending**.
-- التأكد من توافق Apple Passwords/Google Password Manager على كل أنظمة التشغيل: **غير مُثبت**.
-
-## قيود أمنية معلنة
-- التحقق بالموقع يستقبل إحداثيات غير موثوقة من المتصفح، وليس دليلًا على مكان المستخدم.
-- بوابة المخاطر عند تسجيل الدخول **اختيارية ومعطلة افتراضيًا**؛ تفعيلها قد يمنع الدخول خارج الوقت/المسافة أو عند رفض إذن الموقع.
-- نمط الكتابة يستخدم توقيتات مصدرها المتصفح وقابلة للتلاعب؛ يُستخدم للرصد فقط، وليس عامل هوية مستقلًا.
-- WebAuthn في هذه النسخة تنفيذ تعليمي محدود لـES256 / none attestation، ولم يُدقّق كحل إنتاجي.
-- لا توجد خدمة بريد حقيقية أو نظام استرجاع للمصادقة متعددة العوامل.
-
-## قواعد مشاركة وتسليم الملف
-لا ترفقي `secureshop.db`، `.venv`، سجلات فيها روابط تأكيد أو كلمات مرور أو مفاتيح أو رموز OTP أو Cookies. احتفظي بنتائج الاختبارات المصوّرة بعد إخفاء الأسرار. اتبعي قواعد نسبة المصادر والعمل الأكاديمي في المشروع.
+The first Chrome attempt timed out waiting for the account heading after successful registration and confirmation. The browser script now waits explicitly for the login POST, checks the redirect and reports recent same-origin methods, paths and statuses without URL queries. Two successive instrumented reruns passed all six checks each. The original timeout's cause was not established. [First passing rerun](../evidence/final-verification/browser.txt) · [Second passing rerun](../evidence/final-verification/browser-repeat.txt)

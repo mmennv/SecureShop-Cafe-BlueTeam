@@ -21,14 +21,14 @@ def parse_timing(raw):
         gaps = data['gaps']
         if not isinstance(gaps, list) or not 5 <= len(gaps) <= 80:
             return None
-        if any(type(g) not in (float, int) or not math.isfinite(g) or g < 10 or g > 3000 for g in gaps):
+        if any(type(g) not in (float, int) or not 10 <= g <= 3000 for g in gaps):
             return None
         total = sum(gaps) / 1000
         sample = {'speed': round(len(gaps) / total, 4)}
         for i, gap in enumerate(gaps[:5], start=1):
             sample['gap_' + str(i)] = int(round(gap / 20.0) * 20)  # 20 ms quantization
         return sample
-    except (KeyError, ValueError, TypeError, json.JSONDecodeError, ZeroDivisionError):
+    except (KeyError, ValueError, TypeError, RecursionError, ZeroDivisionError):
         return None
 
 
@@ -61,9 +61,9 @@ def local_hour_ok(now=None, zone='Africa/Cairo'):
     return 8 <= now.hour < 22
 
 
-def location_time_result(lat, lon, home_lat, home_lon, now=None):
+def location_time_result(lat, lon, home_lat, home_lon, now=None, *, radius_km=50):
     distance = haversine_km(lat, lon, home_lat, home_lon)
-    if distance > 50:
+    if distance > radius_km:
         return False, 'location', distance
     if not local_hour_ok(now):
         return False, 'time', distance

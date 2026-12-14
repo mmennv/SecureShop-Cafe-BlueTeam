@@ -1,0 +1,18 @@
+rules:
+  - id: secureshop-python-fstring-sql
+    languages: [python]
+    severity: ERROR
+    message: Use a static SQL statement and bind the input values as parameters.
+    metadata:
+      cwe: CWE-89
+    mode: taint
+    pattern-sources:
+      - pattern-regex: >-
+          (?is)\b(?:fr|rf|f)(?P<quote>'''|"""|'|")[ \t\r\n]*(?:select|insert|update|delete|replace|with)\b(?:(?!(?P=quote)).)*?\{[^{}\n]+\}(?:(?!(?P=quote)).)*?(?P=quote)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $CONNECTION.execute($QUERY, ...)
+              - pattern: $CONNECTION.executemany($QUERY, ...)
+              - pattern: $CONNECTION.executescript($QUERY, ...)
+          - focus-metavariable: $QUERY

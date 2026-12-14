@@ -127,6 +127,31 @@ class WebAuthnTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             client_data(b64u(self.client('webauthn.get')),self.challenge,self.origin,'webauthn.create')
 
+    def test_assertion_flags_and_extension_structure(self):
+        counter = struct.pack('>I', 0)
+        verified_local = self.rp_hash + bytes([0x05]) + counter
+        verified_synced = self.rp_hash + bytes([0x1d]) + counter
+        with_extension = self.rp_hash + bytes([0x85]) + counter + enc({'fixture': 1})
+        for data in (verified_local, verified_synced, with_extension):
+            with self.subTest(data=data):
+                self.assertEqual(parse_authenticator_data(data, self.rp_id), 0)
+        for data in (verified_local + b' ', self.rp_hash + bytes([0x45]) + counter,
+                     self.rp_hash + bytes([0x15]) + counter, with_extension[:-1]):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                parse_authenticator_data(data, self.rp_id)
+
+    def test_none_attestation_requires_empty_statement(self):
+        nums = self.public.public_numbers()
+        cose = enc({1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32, 'big'), -3: nums.y.to_bytes(32, 'big')})
+        auth = (self.rp_hash + bytes([0x45]) + struct.pack('>I', 0) + bytes(16) +
+                struct.pack('>H', len(self.id)) + self.id + cose)
+        attestation = enc({'fmt': 'none', 'attStmt': {'fixture': 1}, 'authData': auth})
+        cred = {'type': 'public-key', 'rawId': self.cred_id,
+                'response': {'clientDataJSON': b64u(self.client('webauthn.create')),
+                             'attestationObject': b64u(attestation)}}
+        with self.assertRaisesRegex(ValueError, 'empty statement'):
+            verify_registration(cred, self.challenge, self.origin, self.rp_id)
+
     def test_cbor_rejects_unsupported_encoding(self):
         with self.assertRaises(ValueError):cbor(b'\x9f\x01\xff')
 

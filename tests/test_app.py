@@ -10,11 +10,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.cookiejar import CookieJar
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-TEMP = tempfile.TemporaryDirectory()
-os.environ['SECURESHOP_DB'] = str(Path(TEMP.name) / 'testing.sqlite')
+IMPORT_TEMP = tempfile.TemporaryDirectory()
+os.environ['SECURESHOP_DB'] = str(Path(IMPORT_TEMP.name) / 'unused.sqlite')
 # Force the dev outbox: a filled .env must never make tests hit real SMTP.
 os.environ['SECURESHOP_SMTP_USER'] = ''
 os.environ['SECURESHOP_SMTP_PASS'] = ''
@@ -26,8 +25,14 @@ import time
 class WebTestHelpers:
     @classmethod
     def setUpClass(cls):
+        from unittest.mock import patch
+
+        test_dir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(test_dir.cleanup)
+        cls.enterClassContext(patch.object(app, 'DB_FILE', Path(test_dir.name) / 'testing.sqlite'))
+        cls.enterClassContext(patch.dict(os.environ, {'SECURESHOP_ADMIN_EMAIL': '', 'SECURESHOP_ADMIN_PASSWORD': ''}))
         app.init_db()
-        cls.server = ThreadingHTTPServer(('127.0.0.1', 0), app.App)
+        cls.server = app.ShopServer(('127.0.0.1', 0), app.App)
         cls.base = 'http://127.0.0.1:' + str(cls.server.server_address[1])
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -36,7 +41,6 @@ class WebTestHelpers:
     def tearDownClass(cls):
         cls.server.shutdown()
         cls.server.server_close()
-        TEMP.cleanup()
 
     def setUp(self):
         self.jar = CookieJar()
@@ -49,10 +53,11 @@ class WebTestHelpers:
         if data is not None:
             req.add_header('Content-Type', 'application/x-www-form-urlencoded')
         try:
-            r = (opener or self.client).open(req)
-            return r.status, r.read().decode('utf-8'),r.headers
-        except urllib.error.HTTPError as e:
-            return e.code, e.read().decode('utf-8'),e.headers
+            with (opener or self.client).open(req) as response:
+                return response.status, response.read().decode('utf-8'), response.headers
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, error.read().decode('utf-8'), error.headers
 
     def get(self, path, opener=None):
         return self.request('GET',path,opener=opener)
@@ -193,7 +198,10 @@ class SecureShopTests(WebTestHelpers, unittest.TestCase):
         with patch.object(app,'SMTP_USER','student@gmail.com'),patch.object(app,'SMTP_PASS','app-password'), \
              patch('smtplib.SMTP_SSL',return_value=ctx) as factory:
             self.assertTrue(app.send_mail('dest@example.test','Subject','hello body'))
-        factory.assert_called_once_with('smtp.gmail.com',465,timeout=10)
+        factory.assert_called_once()
+        self.assertEqual(factory.call_args.args, ('smtp.gmail.com', 465))
+        self.assertEqual(factory.call_args.kwargs['timeout'], 10)
+        self.assertTrue(factory.call_args.kwargs['context'].check_hostname)
         session.login.assert_called_once_with('student@gmail.com','app-password')
         msg=session.send_message.call_args.args[0]
         self.assertEqual(msg['To'],'dest@example.test')
@@ -538,13 +546,14 @@ class BlueTeamWebTests(WebTestHelpers, unittest.TestCase):
                         with urllib.request.urlopen(req,timeout=30) as response:
                             return response.status
                     except urllib.error.HTTPError as exc:
-                        return exc.code
+                        with exc:
+                            return exc.code
 
                 with ThreadPoolExecutor(max_workers=8) as pool:
                     statuses=list(pool.map(finish,range(8)))
                 successes=statuses.count(200)
                 success_counts.append(successes)
-        self.assertLessEqual(max(success_counts),1,success_counts)
+        self.assertEqual(success_counts, [1] * 12)
 
     def test_security_page_protected_and_behaviour_five_enrollments(self):
         self.assertEqual(self.get('/security')[0],401)
@@ -658,8 +667,8 @@ class BlueTeamWebTests(WebTestHelpers, unittest.TestCase):
             sig=private.sign(auth+hashlib.sha256(client).digest(),ec.ECDSA(hashes.SHA256()))
             if wrong_signature: sig=b'wrong signature'
             credential={'type':'public-key','rawId':ident,'response':{'clientDataJSON':b64u(client),'authenticatorData':b64u(auth),'signature':b64u(sig)}}
-            def result(real_lat, real_lon, home_lat, home_lon):
-                return evaluate_policy(real_lat,real_lon,home_lat,home_lon,now=when)
+            def result(real_lat, real_lon, home_lat, home_lon, *, radius_km):
+                return evaluate_policy(real_lat, real_lon, home_lat, home_lon, now=when, radius_km=radius_km)
             with patch.object(app,'location_time_result',side_effect=result):
                 return self.post('/passkey/auth/finish',{'credential':json.dumps(credential),'lat':str(lat),'lon':str(lon)})
 

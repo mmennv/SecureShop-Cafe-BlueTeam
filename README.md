@@ -1,88 +1,66 @@
-# SecureShop Café — CET431 Blue Team build
+# SecureShop Café
 
-Local educational e-commerce site: customer/admin flows, Argon2id + TOTP MFA
-with recovery codes, limited ES256 WebAuthn, typing-anomaly and location/time
-risk signals, server-side checkout integrity, audit logging — plus a matched
-**naive-vs-secure HTTP evidence harness**.
+SecureShop Café is a CET431 teaching shop. It uses Python’s HTTP server, SQLite, server-rendered HTML and a small browser script. Customers can confirm an account, maintain a cart, shop with store credit and view their own orders. Administrators manage the catalogue, users and coupons and review security events.
 
-## Install
+## Run on macOS
+
+Use Python 3.11 or newer with SQLite 3.35 or newer. The verified environment used Python 3.14. From the project directory:
 
 ```sh
-cd SecureShop-Cafe
-python3 -m venv .venv          # Windows: py -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
+
+demo_dir="$(mktemp -d)"
+export SECURESHOP_DB="$demo_dir/demo.sqlite"
+export SECURESHOP_HOST=127.0.0.1 SECURESHOP_PORT=8001
+export SECURESHOP_PUBLIC_ORIGIN=http://localhost:8001
+python scripts/seed_demo.py
 python app.py
 ```
 
-Open `http://localhost:8000` (passkeys require the `localhost` RP/origin —
-`127.0.0.1` won't work for them, though the app binds to loopback).
+Open [the café](http://localhost:8001). The seeder creates fresh, isolated accounts for `alice@demo.test`, `bob@demo.test` and `admin@demo.test`. Copy their generated passwords from the terminal. The public demo coupon is `DEMO10`. A customer starts with $100.00 of demo credit. A plain installation defaults to `http://localhost:8000` and `secureshop.db` if you omit the variables. Passkeys require the hostname `localhost`. Stop the server with Ctrl+C.
 
-## Users
-
-- **Customer:** `/register`, then click the confirmation link — sent by Gmail
-  SMTP when `SECURESHOP_SMTP_*` vars are set, else printed to the server
-  terminal as the dev outbox.
-- **Admin** (empty DB only):
-  ```sh
-  export SECURESHOP_ADMIN_EMAIL='admin@example.test'
-  export SECURESHOP_ADMIN_PASSWORD='<a long passphrase>'
-  python app.py
-  ```
-- New accounts start with $100.00 store credit — checkout is credit-only, no
-  card gateway exists.
-
-## Naive vs secure evidence
-
-```sh
-python app.py                                   # terminal 1 (secure, :8000)
-python naive_lab.py                             # terminal 2 (naive, :5050)
-python scripts/security_compare.py              # terminal 3
-# -> "10/10 scenarios: naive vulnerable, secure defended"
-#    transcripts: evidence/compare_summary.txt, compare_transcripts.json
-```
-
-The compare script provisions its own `compare@example.test` fixture user in
-the app database — run it against a throwaway DB (`SECURESHOP_DB=/tmp/x.db`).
-
-## Routes
-
-`/` catalogue · `/register` `/confirm` `/login` `/mfa` `/mfa/setup`
-`/mfa/recovery` `/account` `/security` `/security/behavior` · `/cart`
-`/checkout` `/orders` `/order/<id>` · `/newsletter` · `/admin` `/admin/audit`
-· passkey JSON endpoints under `/passkey/*`.
+For registration, follow the confirmation URL from your mailbox or from the development server’s terminal. The development outbox prints credential-bearing confirmation links and newsletter coupons. Use test accounts and keep that terminal output private. In configured SMTP mode the app verifies TLS and reports relay failures without printing the message. Starting the app with a separate database path keeps the submitted test data and any real local data isolated.
 
 ## Configuration
 
-| Env | Default | Meaning |
-|---|---|---|
-| `SECURESHOP_DB` | `./secureshop.db` | SQLite path (tests always use temp files) |
-| `SECURESHOP_HOST`/`PORT` | `127.0.0.1:8000` | bind address — keep loopback |
-| `SECURESHOP_HTTPS` | off | adds `Secure` cookie flag + HSTS |
-| `SECURESHOP_RISK_GATE_ENFORCE` | off | forces passkey+geo/time gate at login |
-| `SECURESHOP_NAIVE_DB`/`_PORT` | `./naive_lab.db:5050` | lab only |
-| `SECURESHOP_SMTP_HOST`/`PORT` | `smtp.gmail.com:465` | mail relay — Gmail app password |
-| `SECURESHOP_SMTP_USER`/`PASS`/`FROM` | unset | unset ⇒ terminal outbox instead of email |
+| Setting | Default / use |
+|---|---|
+| `SECURESHOP_DB` | `secureshop.db` beside the app. Point this at a fresh path for demos. |
+| `SECURESHOP_HOST`, `SECURESHOP_PORT` | `127.0.0.1`, `8000`. |
+| `SECURESHOP_PUBLIC_ORIGIN` | `http://localhost:<port>`. Set to your actual origin for registration mail. |
+| `SECURESHOP_HTTPS` | Off. Set to `1` behind an HTTPS-terminating proxy for secure cookies and HSTS. |
+| `SECURESHOP_RISK_GATE_ENFORCE` | Off. When enabled, users who enrolled a passkey must complete the passkey and café location/time gate after password or SAML and any enrolled MFA. |
+| `SECURESHOP_RISK_RADIUS_KM` | 50. Radius around the Cairo demo coordinates. |
+| `SECURESHOP_SMTP_*` | Optional verified SMTP-over-TLS relay. See [.env.example](.env.example). |
+| `SECURESHOP_SAML_*` | Optional. See the [SAML guide](docs/LAB_8_SAML_GUIDE.md). |
+| `SECURESHOP_ADMIN_EMAIL`, `SECURESHOP_ADMIN_PASSWORD` | Optional operator bootstrap for a new address. The password must contain at least 12 characters. Omit both when using the demo seeder. |
 
-## Honest limits
+## Tests and scanners
 
-- Localhost teaching build, not production. WebAuthn covers ES256 + `none`
-  attestation only (documented, tested with synthetic credentials).
-- Geolocation and typing timings are browser-reported — risk *signals* in the
-  audit log, never identity factors. The optional login gate is off by default.
-- Confirmation links / newsletter coupons go via Gmail SMTP only when
-  `SECURESHOP_SMTP_USER`/`PASS` are set (see `.env.example`); otherwise they
-  print to the server terminal. They are never in the HTTP response.
-- The final independent local audit and F1–F4 remediation retest are recorded
-  in `docs/REMEDIATION_REPORT.md`; real-device passkey and browser walkthroughs
-  remain pending — see `docs/SECURITY_COVERAGE.md` and `docs/TEST_RESULTS.md`.
+```sh
+python -m pip install -r requirements-saml.txt  # enables offline signed IdP tests
+./run_all_tests.sh                             # temporary databases and loopback servers
 
-## Docs
+python -m pip install -r requirements-scans.txt
+./scripts/scan_static.sh
+pip-audit -r requirements-saml.txt
+./scripts/scan_zap_baseline.sh                 # optional Docker Desktop, Docker images required
+```
 
-`docs/ARCHITECTURE.md` (one-page) · `docs/DEMO_RUNBOOK.md` (**start here for
-the demo**) · `docs/SECURITY_DESIGN_BLUE_TEAM.md` (threat model/STRIDE/DREAD) ·
-`docs/SECURITY_COVERAGE.md` (matrix) · `docs/ATTACK_EVIDENCE.md` ·
-`docs/DEMO_SCRIPT.md` · `docs/QA_PREP.md` · `docs/TEST_RESULTS.md` ·
-`docs/THIRD_PARTY_CREDITS.md` · Menna's original Arabic review/evidence docs
-preserved alongside.
+The scan scripts write reports under `evidence/scans/` by default. The [Lab 9 report](docs/LAB_9_SCAN_REPORT.md) records the actual runs. See the [manual browser checklist](docs/MANUAL_BROWSER_CHECKLIST.md) for Chromium, Safari and device checks.
+
+If startup reports an address in use, stop your other local app or change the port and public origin together. If passkeys fail, check the exact localhost origin, user verification and any location permission. If the optional risk gate locks out an enrolled demo user because of Cairo hours or geography, set `SECURESHOP_RISK_GATE_ENFORCE=0` for the next demonstration. Keep the intended policy enabled when verifying the gate itself.
+
+## Project documents
+
+- [Architecture](docs/ARCHITECTURE.md) and [threat model](docs/THREAT_MODEL.md)
+- [Phase 1](docs/PHASE_1_SUMMARY.md), [Phase 2](docs/PHASE_2_SUMMARY.md) and [requirement-by-requirement assessment](docs/FULL_PROJECT_GAP_ANALYSIS.md)
+- [Security design report](docs/SECURITY_DESIGN_BLUE_TEAM.pdf), [coverage matrix](docs/SECURITY_COVERAGE.md), [defense evidence](docs/ATTACK_EVIDENCE.md) and [remediation report](docs/REMEDIATION_REPORT.md)
+- [Lab 7 authorization](docs/LAB_7_AUTHORIZATION_GUIDE.md), [Lab 8 SAML](docs/LAB_8_SAML_GUIDE.md) and [Lab 9 scanning](docs/LAB_9_SCAN_REPORT.md)
+- [Demo and Q&A](docs/DEMO_SCRIPT.md), [Red Team handoff](docs/RED_TEAM_FINDINGS_TEMPLATE.md) and [changed files](docs/CHANGED_FILES.md)
+
+## Final verification
+
+The independent clean-environment baseline passed 64 tests. The expanded release passed 76 tests, and Chrome completed the localhost passkey flow with a virtual authenticator. See [final status and remaining verification](docs/FINAL_SECURITY_VERIFICATION.md) and the [demo checklist](docs/FINAL_DEMO_CHECKLIST.md). For a live IdP on macOS, use the [SAML setup](docs/LAB_8_SAML_GUIDE.md#macos-live-idp-test) with a controlled provider and disposable accounts.

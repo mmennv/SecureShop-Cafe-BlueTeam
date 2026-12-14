@@ -1,44 +1,25 @@
-# SecureShop Café — one-page architecture
+# SecureShop Café architecture
 
-## Shape
-Single-process Python 3 app: `ThreadingHTTPServer` (stdlib) serving server-rendered
-HTML + one static JS file, backed by SQLite. Three dependencies: `argon2-cffi`,
-`qrcode[pil]`, `cryptography`. No framework, no build step, runs identically on
-Windows/macOS/Linux.
+```mermaid
+flowchart LR
+    B[Browser] -->|HTML, forms, CSRF, JSON| H[Python threaded HTTP server]
+    H --> P[Authentication and authorization]
+    H --> C[Catalogue, cart, checkout and admin]
+    P --> D[(SQLite)]
+    C --> D
+    H -->|Confirmation and newsletter coupon| M[Dev outbox or TLS SMTP]
+    B -->|Optional SAML redirect and signed POST| I[Trusted IdP]
+    I -->|Assertion via browser to ACS| H
+```
 
-## Modules
-| File | Responsibility |
+| Component | Responsibility |
 |---|---|
-| `app.py` | Routing, HTML, SQLite schema/migrations, sessions, CSRF, checkout, admin |
-| `auth_security.py` | Argon2id hashing, RFC-6238 TOTP (+step replay guard) |
-| `blue_security.py` | Typing-timing z-scores, haversine distance, Cairo time gate |
-| `passkey_security.py` | Bounded CBOR parser + ES256 WebAuthn verification (localhost only) |
-| `security.js` | Browser-only: keystroke gaps, WebAuthn ceremony calls (no secrets) |
-| `naive_lab.py` | Deliberately vulnerable comparison server (127.0.0.1, own DB) |
-| `scripts/security_compare.py` | Drives identical HTTP attacks at both servers, writes `evidence/` |
+| `app.py`, `security.js` | HTTP routes, template rendering, cookies, CSRF and commerce. Timing and passkey ceremonies start in the browser and are checked on the server. |
+| `auth_security.py`, `blue_security.py`, `passkey_security.py` | Argon2id, TOTP, recovery, behavioral signals, Haversine and Cairo time, bounded ES256 WebAuthn. |
+| `authorization.py`, `authorization_demo.py` | Policy decisions for Admin and order ownership. Admin-only decisions and per-admin ACLs for synthetic Lab 7 records. |
+| `saml_security.py`, `manage_saml.py` | Optional SP metadata, request creation, pinned signature checks, signed claim validation and local persistent NameID enrollment. |
+| SQLite | Users, pending registrations, sessions, MFA, products, carts, newsletter/coupons, orders, WebAuthn, audit events and SAML state. |
 
-## Trust model
-- Every security decision is server-side. Client values (prices, totals, roles,
-  user ids, geolocation, keystroke timings) are never trusted.
-- Session cookie = random 256-bit token; DB stores only its SHA-256 hash.
-  Rotated on login/logout; `pending_user_id`/`pending_passkey_id` bind MFA and
-  passkey challenges to the session that started them.
-- All money in integer cents; checkout runs in `BEGIN IMMEDIATE` so debit,
-  stock, coupon-use and cart-clear are atomic; `orders.idempotency_key`
-  deduplicates retries.
-- WebAuthn is an educational ES256/`none`-attestation implementation — honest
-  limits documented; not a production claim.
+An anonymous session starts with a random opaque cookie and a separately generated CSRF token. The database stores the cookie hash. Password and federated login enter the same local MFA and optional passkey flow. An order lookup scopes the SQL query to its customer and checks the authorization decision. Checkout locks the writer with `BEGIN IMMEDIATE`, calculates cents from catalogue rows and commits the receipt, debit, discount, inventory and cart changes together.
 
-## Data layout (SQLite, `secureshop.db` by default)
-users, confirmations, pending_registrations, sessions, mfa_enrollments,
-recovery_codes, mfa_throttles, products,
-carts (session-bound), coupons, coupon_uses, newsletters, orders(+items,
-idempotency_key), audit_events, login_attempts, behavior_profiles, passkeys,
-passkey_challenges. Unverified registrations remain in `pending_registrations`
-until a confirmation token atomically promotes them into `users`.
-
-## Request lifecycle
-`get_session` (issue/refresh cookie, expire old) → `parse_post` (content-type,
-size, field-count, duplicate-field, CSRF) → route → `must_login`/`must_admin`
-gate → business logic under transaction → response with security headers
-(nosniff, XFO DENY, no-referrer, no-store, CSP `script-src 'self'`).
+The trusted IdP certificate is configured by a local operator. SAML assertion fields come from a verified assertion. Authentication binds to an existing confirmed local customer. Browser coordinates and timing samples are untrusted risk inputs. For detailed residual risks see the [threat model](THREAT_MODEL.md).

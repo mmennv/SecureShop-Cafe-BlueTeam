@@ -1,47 +1,31 @@
-# Independent F1–F4 remediation report
+# Remediation report
 
-Date: 2026-11-22
-Scope: `/root/softsec/SecureShop-Cafe`, loopback-only local HTTP servers, fresh disposable SQLite databases. The tracked `compare_dev.db` and `naive_lab.db` files were not opened or modified.
+Release verification ran against disposable databases on loopback. The findings labeled **source confirmed** were established by reading the original reachable request path and verified after repair with defense-side checks. The record distinguishes baseline failures from software findings.
 
-## F1 — Durable MFA guessing protection (P1)
+| Finding | Severity and evidence | Repair and verification |
+|---|---|---|
+| Newsletter checkout accepted a newsletter coupon from any account with its code | Medium, source confirmed. Original checkout looked up active coupon code and per-user reuse, without checking the subscriber. | Check a newsletter coupon’s stored recipient before checkout. HTTP integration confirms another account gets 400, recipient gets the expected discount once. |
+| Newsletter signup used a separate lookup and insert, and anonymous IP budgets reserved non-atomically | Low–medium, source confirmed. The duplicate signup paths could see the same absence and collide; parallel budget checks could both see capacity. | Atomic newsletter lookup/issue, and single-transaction slot reservation. Real three-request test receives three 200 responses with one email callback. |
+| Legacy registration could remove a pre-existing unconfirmed account before confirming ownership | Medium, source confirmed. Both original registration and confirmation contained a `DELETE FROM users` for the legacy branch. Foreign keys amplified the impact or rejected the write. | Stage pending registration and update the legacy row in place on confirmation. Migration test verifies original credit, orders, session, and usable legacy recovery hash. |
+| Passkey registration challenge consumed after verification | Medium, source confirmed. Original registration read the challenge before verification and deleted afterward, unlike the authentication claim path. | One-use `DELETE … RETURNING` for both challenge purposes and live-session recheck on write. Regression suite and Chrome verify valid passkeys and the concurrent authentication guard. |
+| Pending MFA context could outlive its authorization across concurrent submits | Medium, source confirmed. Original handler looked up the pending session before locking, then rotated after releasing the MFA transaction. | Check pending session within the transaction and complete rotation there. Existing MFA binding, recovery and throttle cases pass. |
+| New recovery codes had 32 bits of entropy | Medium for copied recovery hashes, source confirmed. Each of two groups used two random bytes. | Issue 96-bit values while retaining unused legacy behavior. Verify old format compatibility and new single-use/regeneration operations. |
+| SMTP TLS verified credentials only when an explicit verification context was used | Medium, source confirmed. The original `SMTP_SSL` call provided no verifying context. Its error path printed the message. | Use `ssl.create_default_context()` and keep configured-relay errors generic. Mock confirms hostname validation and actual message construction. |
+| Session roles could change under an already authenticated session | Medium, source confirmed. The store reloaded the current user role per request; Admin role edits did not reauthenticate. | Clear authenticated/pending context for affected accounts when role changes. Roles are read from the local DB at SAML sign-in. Admin CRUD and policy tests pass. |
+| Response protections were inconsistent across HTML, JSON, static assets and redirects | Low, source confirmed. Header assertions and code review showed separate emitters. Inline styles also conflicted with CSP. | Common `end_headers` security headers, external styles and scoped SAML login form policy. Header tests on success/static/errors and Chrome smoke pass. |
+| Concurrent passkey baseline had an HTTP connection reset on this Mac | Baseline runtime failure, not a demonstrated bypass. 47 passed and one errored. macOS/Python configuration used the original server queue. | Use a named server with a larger listen queue, socket timeout and an isolated fixture per test class. Current concurrency test requires one successful completion in every round. |
+| First-visit self-redirect limited passive coverage | Low, observed in the first ZAP crawl. The public catalogue returned 303 while issuing the first session cookie. | Return the catalogue with its session cookie on the initial 200 response. The new HTTP regression passed and the ZAP rescan ran without the crawler-start warning. |
 
-Before the patch, five invalid MFA requests returned 401, the sixth returned 429, and after the rolling `login_attempts` rows were aged past ten minutes another five invalid requests all returned 401. The original root cause was a renewable five-per-ten-minute counter with no durable per-user state.
+The archive’s historical report labels earlier issues F1–F4 (MFA throttles, concurrent password-attempt reservations, unverified email reservations and assertion replay). Those source materials predate this release. They are historical review records, not an independent course Red Team report. See the [test results](TEST_RESULTS.md) and [Lab 9](LAB_9_SCAN_REPORT.md) for actual run outcomes and scanner review.
 
-The patch adds `mfa_throttles` and a per-user escalating lockout: every fifth cumulative failure locks for five minutes, doubling to a one-hour cap. The count and lock decision, code verification, failure recording, and successful reset run in one `BEGIN IMMEDIATE` transaction. A successful factor resets the state; a failure does not.
+## Final verification follow-up
 
-After the patch, the same probe returned five 401 responses, then 429, and all five requests after aging the generic rolling rows returned 429. The regression is `test_mfa_lockout_survives_rolling_window_reset`.
+| Finding | Severity and source confirmation | Correction and regression evidence |
+|---|---|---|
+| Product and order routes accepted arbitrary extra path segments. Invalid numeric IDs could also raise a validation exception before the app wrote an HTTP response. | Low, route matching and error-path defect. | Match only canonical decimal routes and send 404 for an unsupported range. `test_invalid_and_unknown_resource_id_paths_return_not_found` checks all six local responses. |
+| WebAuthn accepted inconsistent authenticator flags or unparsed extension data. Its `none` attestation path did not require an empty attestation statement. | Low, malformed authenticator data acceptance. This review did not establish an authentication bypass. | Validate UP/UV, backup flags, assertion/registration structure, extension CBOR and empty `attStmt`. Structural fixtures and the signed browser passkey path check compatibility. |
+| The WebAuthn finish handlers did not handle a JSON recursion-limit exception. | Low, a decoder failure could terminate the request without a regular HTTP response. Confirmed by source and tested with injected decoder failure. | Both finish handlers reject it with a controlled response and retain the existing valid session. `test_browser_passkey_parser_exhaustion_is_rejected_with_http_response`. |
+| The SAML fixture and verifier accepted a signed authentication statement without its required authentication context. A present empty `SessionNotOnOrAfter` was treated as absent. | Low, validation gap with a trusted signing key. Signature, identity and correlation requirements were already present. | Require the signed AuthnContext description and validate any supplied session expiry before account lookup. Expired-certificate, structural XML and callback retry regressions were added. |
+| ZAP 10031 references `/?category=coffee`. | Informational scanner candidate, reviewed false positive for the observed attribute. | The value selects fixed, allowlisted categories and CSS. Existing escaping and CSP were retained, and a targeted HTTP regression verifies the rendered attributes with ordinary literal text. |
 
-## F2 — Concurrent login-throttle bypass (P2)
-
-Before the patch, eight simultaneous wrong-password POSTs for one email and source IP all returned 401 and eight attempt rows were recorded, although the configured limit was five. The root cause was a non-atomic count, expensive Argon2 verification, and later insert.
-
-The patch adds `reserve_attempt`, which reserves a slot under `BEGIN IMMEDIATE` before Argon2 verification. Successful logins remove the reservations for that key; failures retain them.
-
-The same eight-request HTTP probe after the patch returned five 401 responses and three 429 responses, with five rows recorded. The regression is `test_concurrent_login_attempts_are_reserved_before_hash`.
-
-## F3 — Unverified registration email reservation (P2)
-
-Before the patch, the first anonymous registration inserted an unconfirmed `users` row. A second registration for the same address returned the same 200 page but could not replace the first password or obtain a confirmation token; the attacker password remained valid in the unconfirmed row.
-
-The patch adds `pending_registrations`. Registration stores only a short-lived pending record and replaces an existing pending record/token. Confirmation atomically consumes the pending token and inserts a confirmed `users` row. A legacy `confirmations` path remains readable for migration compatibility.
-
-After the patch, two submissions still return uniform 200 responses, no `users` row exists before confirmation, the pending display name/password belong to the second submission, and the first password is invalid. The confirmation workflow is covered by `test_registration_and_confirmation_required`; the reservation regression is `test_unverified_registration_does_not_reserve_email`.
-
-## F4 — Concurrent WebAuthn assertion replay (P2)
-
-Before the patch, the same valid assertion sent concurrently could pass the separate challenge SELECT and DELETE race. In the independent HTTP reproduction, two of eight requests returned 200 and produced two authenticated sessions.
-
-The patch atomically claims the live challenge with a DELETE row-count check. It then verifies the assertion, performs a compare-and-swap on the stored sign counter, and rotates the pending session inside the same transaction. A claimed challenge cannot be used by a second request.
-
-After the patch, 12 rounds of eight concurrent copies produced zero rounds with multiple 200 responses; each round had at most one success and replays returned 403. The regression is `test_concurrent_passkey_assertion_replay_allows_at_most_one_login`.
-
-## Verification
-
-- `./run_all_tests.sh`: **46 tests, OK**.
-- `scripts/security_compare.py` against fresh secure and naive loopback servers: **10/10 scenarios, naive vulnerable / secure defended**.
-- `.venv/bin/pip-audit -r requirements.txt`: **No known vulnerabilities found**.
-- Fresh-install schema smoke and all changed HTTP paths use disposable databases.
-
-Remaining risks: real email delivery and mailbox ownership are not implemented; password spraying across many source addresses still needs deployment-level controls; no hardware-backed passkey or browser end-to-end walkthrough was performed; the naive lab remains educational and must stay loopback-only.
-
-The final local commit hash is reported in the audit handoff; this report is included in that local commit and nothing was pushed.
+The independent 64-test baseline passed. The expanded run passed 76 tests. Static findings and passive alerts are reviewed in the [Lab 9 scan report](LAB_9_SCAN_REPORT.md). No independent Red Team findings were provided.

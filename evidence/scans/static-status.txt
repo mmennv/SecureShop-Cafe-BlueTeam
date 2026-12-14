@@ -1,0 +1,3 @@
+Bandit exit=0
+Semgrep rule test exit=0
+Semgrep project scan exit=0
